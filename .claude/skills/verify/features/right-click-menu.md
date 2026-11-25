@@ -13,7 +13,7 @@ Right-click (or Control-click) any pill.
 
 ## Driving it with ax.sh
 
-There's no accessibility action for a right-click on a status item that reaches the app's `rightMouseUp` branch. Verify Quit on the verify copy by sending it `kill -TERM $(cat .verify/pid)`, which is the same terminate path. A real right-click needs the mouse.
+There's no accessibility action for a right-click on a status item that reaches the app's `rightMouseUp` branch. `cleanup.sh` (SIGTERM) only proves that the process exits. It does not prove the menu item works. Invoking the real Quit item needs a real right-click, which means the mouse, so ask James first.
 
 ## Gotchas
 

@@ -5,11 +5,13 @@ import SwiftUI
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private let loader = UsageLoader()
-    private var items: [(id: String, item: NSStatusItem)] = []
-    private var rendered: [String: ProviderUsage] = [:]
+    private let autosavePrefix = ProcessInfo.processInfo.environment["T3_USAGE_CACHE_DIR"] == nil ? "usage" : "verify-usage"
+    private var items: [String: NSStatusItem] = [:]
+    private var rendered: [String: (provider: ProviderUsage, resetPassed: Bool)] = [:]
     private var providers: [ProviderUsage] = []
     private var panel: NSPanel?
-    private weak var anchor: NSStatusBarButton?
+    private var anchorID: String?
+    private var anchor: NSStatusBarButton? { anchorID.flatMap { items[$0]?.button } }
     private var placed: (frame: NSRect, tail: CGFloat?)?
     private var clickMonitor: Any?
     private var followTimer: Timer?
@@ -58,28 +60,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func refresh() {
         providers = loader.load()
-        if providers.map(\.id) != items.map(\.id) {
-            items.forEach { NSStatusBar.system.removeStatusItem($0.item) }
-            items = providers.reversed().map { (id: $0.id, item: makeItem()) }.reversed()
-            rendered = [:]
+        let ids = Set(providers.map(\.id))
+        for (id, item) in items where !ids.contains(id) {
+            NSStatusBar.system.removeStatusItem(item)
+            items[id] = nil
+            rendered[id] = nil
         }
-        for (provider, entry) in zip(providers, items) where rendered[provider.id] != provider {
+        let now = Date()
+        for provider in providers {
+            let item = items[provider.id] ?? makeItem(for: provider)
+            items[provider.id] = item
+            let passed = provider.resetPassed(at: now)
+            if let last = rendered[provider.id], last.provider == provider, last.resetPassed == passed { continue }
             let renderer = ImageRenderer(content: Pill(provider: provider))
             renderer.scale = NSScreen.main?.backingScaleFactor ?? 2
-            entry.item.button?.image = renderer.nsImage
-            entry.item.button?.setAccessibilityLabel("\(provider.name) \(provider.percent)% of weekly limit used")
-            rendered[provider.id] = provider
+            item.button?.image = renderer.nsImage
+            item.button?.setAccessibilityLabel("\(provider.name) \(provider.percent)% of weekly limit used")
+            rendered[provider.id] = (provider, passed)
         }
         guard panel != nil else { return }
-        if let anchor, items.contains(where: { $0.item.button === anchor }) {
-            layoutPanel(animated: false, rebuild: true)
-        } else {
-            closePanel()
-        }
+        if anchor == nil { anchorID = providers.first?.id }
+        if anchor == nil { closePanel() } else { layoutPanel(animated: false, rebuild: true) }
     }
 
-    private func makeItem() -> NSStatusItem {
+    private func makeItem(for provider: ProviderUsage) -> NSStatusItem {
+        let name = "\(autosavePrefix)-\(provider.id)"
+        let rank = providerOrder[provider.id]?.rank ?? 50
+        UserDefaults.standard.register(defaults: ["NSStatusItem Preferred Position \(name)": 1000 - rank * 10])
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        item.autosaveName = name
         item.button?.target = self
         item.button?.action = #selector(clicked(_:))
         item.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
@@ -87,16 +96,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc private func clicked(_ sender: NSStatusBarButton) {
+        let id = items.first { $0.value.button === sender }?.key
         if NSApp.currentEvent?.type == .rightMouseUp {
             closePanel()
             showMenu(at: sender)
-        } else if panel != nil, anchor === sender {
+        } else if panel != nil, anchorID == id {
             closePanel()
         } else {
-            let id = items.first { $0.item.button === sender }?.id
             refresh()
-            guard let button = (items.first { $0.id == id } ?? items.first)?.item.button else { return }
-            anchor = button
+            anchorID = id.flatMap { items[$0] == nil ? nil : $0 } ?? providers.first?.id
+            guard anchor != nil else { return }
             placed = nil
             if panel == nil { panel = makePanel() }
             layoutPanel(animated: false, rebuild: true)
@@ -129,7 +138,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             panel.contentView = NSHostingView(rootView: UsagePanel(providers: providers, tailX: tail) { [weak self] in self?.closePanel() })
         }
         let height = panel.contentView?.fittingSize.height ?? 0
-        let top = barShowing ? rect!.minY - 3 : full.maxY - 8
+        let top = barShowing ? rect!.minY - 3 : full.maxY - 4
         let frame = NSRect(x: x, y: top - height, width: width, height: height)
         guard frame != placed?.frame || tail != placed?.tail else { return }
         placed = (frame, tail)
@@ -172,7 +181,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func closePanel() {
         panel?.orderOut(nil)
         panel = nil
-        anchor = nil
+        anchorID = nil
         placed = nil
         followTimer?.invalidate()
         followTimer = nil
@@ -210,7 +219,7 @@ if let flag = CommandLine.arguments.firstIndex(of: "--check") {
     let providers = loadProviders(in: directory)
     if providers.isEmpty { print("No providers with weekly limits in \(directory.path)") }
     for provider in providers {
-        print([provider.name, "\(provider.percent)%", subtitle(for: provider), resetCreditsLine(for: provider) ?? ""].joined(separator: "\t"))
+        print([provider.name, "\(provider.percent)%", subtitle(for: provider), resetCreditsLine(for: provider) ?? "", staleLine(for: provider) ?? ""].joined(separator: "\t"))
     }
     exit(0)
 }

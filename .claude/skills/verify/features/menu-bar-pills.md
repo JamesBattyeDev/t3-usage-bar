@@ -4,7 +4,8 @@ One black capsule per provider that has a weekly limit. Each has a ring gauge ar
 
 ## Sub-features
 
-- Order is Claude, Codex, Grok, Antigravity, then any other provider alphabetically.
+- Order is Claude, Codex, Grok, Antigravity, then the rest. It's enforced with an `autosaveName` per provider (`usage-<id>`, or `verify-usage-<id>` for verify copies) and registered preferred positions, so a ⌘-drag by James persists.
+- When the weekly reset time has passed, the ring and percent turn grey until T3 refreshes.
 - Ring colour: green under 40, yellow 40 to 69, red 70 and up (based on the rounded percent shown).
 - Accessibility label: `<Name> <n>% of weekly limit used`.
 - Providers with no weekly window, `enabled: false`, or only invalid percents get no pill.

@@ -15,4 +15,5 @@ if [[ "${1:-}" == install ]]; then
   rm -rf "$HOME/Applications/T3 Usage Bar.app"
   cp -R "$app" "$HOME/Applications/"
   open "$HOME/Applications/T3 Usage Bar.app"
+  echo "Installed. If the pills don't show, macOS may be filing them under the terminal's app (System Settings > Menu Bar). Quit it and open T3 Usage Bar from Spotlight."
 fi

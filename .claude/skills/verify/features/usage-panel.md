@@ -1,12 +1,13 @@
 # Usage panel
 
-A black rounded panel titled "Weekly Usage" with an "Updated … ago" label, an X button, and one row per provider: ring, name, subtitle (reset time and any non-zero secondary limits), an optional green reset-credits line, and the percent.
+A black rounded panel titled "Weekly Usage" with an X button, and one row per provider: ring, name (one line, truncated), subtitle (reset time and any non-zero secondary limits), an optional green reset-credits line, an optional yellow "T3 last checked … ago" line when T3's data is over 30 minutes old, and the percent. When a provider's reset time has passed, its ring and percent turn grey and the subtitle says "Reset …, open T3 Code to refresh".
 
 ## Sub-features
 
 - Opens under the clicked pill, with a tail pointing at it (height 245).
 - If the pill isn't visible in a menu bar strip (overflowed, or the menu bar has slid away in full screen), there's no tail (height 235) and the panel sits flush at the top of the screen. While open, it keeps its x position and only slides vertically (0.22 s ease-out).
 - Closes by: the X button, clicking the same pill, or clicking anywhere outside (global mouse monitor). Clicking a different pill re-anchors it.
+- Stays open when other providers appear or disappear. If its own provider disappears, it re-anchors to the first pill and keeps its x position.
 - Codex row shows `2 resets · expires <day time>` in green.
 
 ## How to get to it (user POV)

@@ -1,0 +1,1 @@
+{"displayName":"Claude","usageLimits":{"checkedAt":"2099-01-01T00:00:00.000Z","windows":[{"id":"seven_day","kind":"weekly","label":"Weekly","usedPercent":64,"resetsAt":"2099-01-05T15:00:00.000Z"},{"id":"daily","kind":"session","label":"Daily","usedPercent":"7"}]}}

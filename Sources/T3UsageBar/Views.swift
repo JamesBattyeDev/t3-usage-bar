@@ -36,7 +36,7 @@ struct Ring: View {
             Circle().inset(by: line / 2).stroke(track, lineWidth: line)
             Circle().inset(by: line / 2)
                 .trim(from: 0, to: CGFloat(min(max(provider.percent, 0), 100)) / 100)
-                .stroke(levelColor(provider.percent), style: StrokeStyle(lineWidth: line, lineCap: .round))
+                .stroke(provider.resetPassed() ? Palette.muted : levelColor(provider.percent), style: StrokeStyle(lineWidth: line, lineCap: .round))
                 .rotationEffect(.degrees(-90))
             if let icon = providerIcon(provider.icon) {
                 Image(nsImage: icon).resizable().scaledToFit().frame(width: iconSize, height: iconSize)
@@ -56,7 +56,7 @@ struct Pill: View {
             Ring(provider: provider, size: 18, line: 2, iconSize: 9, track: Palette.pillTrack)
             Text("\(provider.percent)%")
                 .font(.system(size: 13, weight: .medium).monospacedDigit())
-                .foregroundStyle(.white)
+                .foregroundStyle(provider.resetPassed() ? Palette.muted : .white)
         }
         .padding(.leading, 3)
         .padding(.trailing, 9)
@@ -84,16 +84,19 @@ struct ProviderRow: View {
         HStack(spacing: 12) {
             Ring(provider: provider, size: 34, line: 3, iconSize: 15, track: Palette.panelTrack)
             VStack(alignment: .leading, spacing: 2) {
-                Text(provider.name).font(.system(size: 14, weight: .medium)).foregroundStyle(.white)
+                Text(provider.name).font(.system(size: 14, weight: .medium)).foregroundStyle(.white).lineLimit(1)
                 Text(subtitle(for: provider)).font(.system(size: 12)).foregroundStyle(Palette.muted).lineLimit(1)
                 if let credits = resetCreditsLine(for: provider) {
                     Text(credits).font(.system(size: 12)).foregroundStyle(Palette.green).lineLimit(1)
+                }
+                if let stale = staleLine(for: provider) {
+                    Text(stale).font(.system(size: 12)).foregroundStyle(Palette.yellow.opacity(0.8)).lineLimit(1)
                 }
             }
             Spacer(minLength: 8)
             Text("\(provider.percent)%")
                 .font(.system(size: 20, weight: .medium).monospacedDigit())
-                .foregroundStyle(.white)
+                .foregroundStyle(provider.resetPassed() ? Palette.muted : .white)
         }
         .padding(.vertical, 8)
         .padding(.horizontal, 6)
@@ -107,11 +110,6 @@ struct UsagePanel: View {
     let tailX: CGFloat?
     let onClose: () -> Void
 
-    private var updated: String {
-        guard let latest = providers.compactMap(\.checkedAt).max() else { return "" }
-        return "Updated " + RelativeDateTimeFormatter().localizedString(for: latest, relativeTo: Date())
-    }
-
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             if let tailX {
@@ -121,7 +119,6 @@ struct UsagePanel: View {
                 HStack(alignment: .center, spacing: 10) {
                     Text("Weekly Usage").font(.system(size: 17)).foregroundStyle(.white)
                     Spacer()
-                    Text(updated).font(.system(size: 12)).foregroundStyle(Palette.muted)
                     Button(action: onClose) {
                         Image(systemName: "xmark")
                             .font(.system(size: 10, weight: .bold))

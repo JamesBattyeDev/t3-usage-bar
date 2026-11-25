@@ -4,7 +4,8 @@ This folder is the maintained source for verifying what a user sees and does wit
 
 ## Baseline preconditions
 
-- Launch a verify copy with `scripts/launch.sh` (default `fixtures/mixed`), then run `scripts/doctor.sh`. Require the repo binary and the fixture cache folder.
+- Launch a verify copy with `scripts/launch.sh` (default `fixtures/mixed`; `fixtures/edge` for accuracy cases), then run `scripts/doctor.sh`. Require the repo binary and the fixture cache folder.
+- Keep panel opens to the minimum the proof needs. James sees every one.
 - Never drive the installed copy in `~/Applications`.
 - Never capture the full screen. Use `scripts/shot.sh`.
 

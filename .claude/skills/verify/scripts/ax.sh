@@ -16,10 +16,11 @@ press() {
 }
 case "${1:-}" in
   pills)
-    osascript -e "tell application \"System Events\" to tell $proc to get {description, position} of every menu bar item of menu bar 1" \
+    osascript -e "tell application \"System Events\" to tell $proc to if (count of menu bars) > 0 then get {description, position} of every menu bar item of menu bar 1" \
       | python3 -I -c '
 import sys
-parts = [p.strip() for p in sys.stdin.read().strip().split(",")]
+raw = sys.stdin.read().strip()
+parts = [p.strip() for p in raw.split(",")] if raw else []
 n = len(parts) // 3
 labels, xs = parts[:n], [int(parts[n + 2 * i]) for i in range(n)]
 for x, label in sorted(zip(xs, labels)): print(label)'

@@ -8,7 +8,7 @@ struct LimitWindow: Decodable, Equatable {
     let resetsAt: String?
 
     var resetDate: Date? { resetsAt.flatMap(parseDate) }
-    var percent: Int { Int((usedPercent ?? 0).rounded()) }
+    var percent: Int { max(0, Int((usedPercent ?? 0).rounded())) }
     var shortLabel: String {
         let trimmed = label
             .replacingOccurrences(of: "Weekly · ", with: "")
@@ -35,20 +35,37 @@ struct ProviderUsage: Identifiable, Equatable {
     let checkedAt: Date?
 
     var percent: Int { weekly.percent }
+
+    func resetPassed(at now: Date = Date()) -> Bool {
+        weekly.resetDate.map { $0 <= now } ?? false
+    }
+
+    func staleAge(at now: Date = Date()) -> TimeInterval? {
+        guard let checkedAt else { return nil }
+        let age = now.timeIntervalSince(checkedAt)
+        return age > staleAfter ? age : nil
+    }
+}
+
+let staleAfter: TimeInterval = 30 * 60
+
+private struct Lossy<Value: Decodable>: Decodable {
+    let value: Value?
+    init(from decoder: Decoder) throws { value = try? Value(from: decoder) }
 }
 
 private struct CacheFile: Decodable {
     struct Limits: Decodable {
-        let checkedAt: String?
-        let windows: [LimitWindow]?
-        let resetCredits: ResetCredits?
+        let checkedAt: Lossy<String>?
+        let windows: Lossy<[Lossy<LimitWindow>]>?
+        let resetCredits: Lossy<ResetCredits>?
     }
-    let displayName: String?
-    let enabled: Bool?
-    let usageLimits: Limits?
+    let displayName: Lossy<String>?
+    let enabled: Lossy<Bool>?
+    let usageLimits: Lossy<Limits>?
 }
 
-private let providerOrder: [String: (rank: Int, icon: String)] = [
+let providerOrder: [String: (rank: Int, icon: String)] = [
     "claudeAgent": (0, "claude"),
     "codex": (1, "openai"),
     "grok": (2, "grok"),
@@ -59,20 +76,24 @@ let cacheDirectory = ProcessInfo.processInfo.environment["T3_USAGE_CACHE_DIR"].m
     ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".t3/caches")
 
 final class UsageLoader {
-    private struct Stamp: Equatable { let modified: Date?; let size: Int? }
+    private struct Stamp: Equatable { let identity: AnyHashable?; let modified: Date?; let size: Int? }
     private var cache: [URL: (stamp: Stamp, provider: ProviderUsage?)] = [:]
     let directory: URL
 
     init(directory: URL = cacheDirectory) { self.directory = directory }
 
     func load() -> [ProviderUsage] {
-        let keys: [URLResourceKey] = [.contentModificationDateKey, .fileSizeKey]
+        let keys: [URLResourceKey] = [.fileResourceIdentifierKey, .contentModificationDateKey, .fileSizeKey]
         let files = ((try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: keys)) ?? [])
             .filter { $0.pathExtension == "json" }
         var next: [URL: (stamp: Stamp, provider: ProviderUsage?)] = [:]
         for url in files {
             let values = try? url.resourceValues(forKeys: Set(keys))
-            let stamp = Stamp(modified: values?.contentModificationDate, size: values?.fileSize)
+            let stamp = Stamp(
+                identity: (values?.fileResourceIdentifier as? NSObject).map(AnyHashable.init),
+                modified: values?.contentModificationDate,
+                size: values?.fileSize
+            )
             if let hit = cache[url], hit.stamp == stamp {
                 next[url] = hit
             } else {
@@ -94,21 +115,24 @@ func loadProviders(in directory: URL = cacheDirectory) -> [ProviderUsage] {
 private func parseProvider(at url: URL) -> ProviderUsage? {
     guard let data = try? Data(contentsOf: url),
           let file = try? JSONDecoder().decode(CacheFile.self, from: data),
-          file.enabled != false,
-          let limits = file.usageLimits
+          file.enabled?.value != false,
+          let limits = file.usageLimits?.value
     else { return nil }
-    let measured = (limits.windows ?? []).filter { ($0.usedPercent.map { $0.isFinite && abs($0) < 100_000 }) == true }
+    let measured = (limits.windows?.value ?? [])
+        .compactMap(\.value)
+        .filter { ($0.usedPercent.map { $0.isFinite && abs($0) < 100_000 }) == true }
     guard let weekly = measured.filter({ $0.kind == "weekly" }).max(by: { $0.usedPercent! < $1.usedPercent! }) else { return nil }
     let id = url.deletingPathExtension().lastPathComponent
+    let credits = limits.resetCredits?.value
     return ProviderUsage(
         id: id,
-        name: file.displayName ?? id,
+        name: file.displayName?.value ?? id,
         icon: providerOrder[id]?.icon,
         weekly: weekly,
         others: measured.filter { $0.id != weekly.id && $0.percent > 0 }.sorted { $0.usedPercent! > $1.usedPercent! },
-        resetCredits: limits.resetCredits?.availableCount ?? 0,
-        resetCreditsExpire: limits.resetCredits?.expiryDate,
-        checkedAt: limits.checkedAt.flatMap(parseDate)
+        resetCredits: max(0, credits?.availableCount ?? 0),
+        resetCreditsExpire: credits?.expiryDate,
+        checkedAt: limits.checkedAt?.value.flatMap(parseDate)
     )
 }
 
@@ -132,11 +156,22 @@ func formatReset(_ date: Date) -> String {
     resetFormatter.string(from: date)
 }
 
-func subtitle(for provider: ProviderUsage) -> String {
+func formatAge(_ age: TimeInterval) -> String {
+    let minutes = Int(age / 60)
+    return minutes < 60 ? "\(minutes)m ago" : minutes < 1440 ? "\(minutes / 60)h ago" : "\(minutes / 1440)d ago"
+}
+
+func subtitle(for provider: ProviderUsage, at now: Date = Date()) -> String {
     var parts: [String] = []
-    if let reset = provider.weekly.resetDate { parts.append("Resets \(formatReset(reset))") }
+    if let reset = provider.weekly.resetDate {
+        parts.append(provider.resetPassed(at: now) ? "Reset \(formatReset(reset)), open T3 Code to refresh" : "Resets \(formatReset(reset))")
+    }
     parts += provider.others.map { "\($0.shortLabel) \($0.percent)%" }
     return parts.joined(separator: " · ")
+}
+
+func staleLine(for provider: ProviderUsage, at now: Date = Date()) -> String? {
+    provider.staleAge(at: now).map { "T3 last checked \(formatAge($0))" }
 }
 
 func resetCreditsLine(for provider: ProviderUsage) -> String? {

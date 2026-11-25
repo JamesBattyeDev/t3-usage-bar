@@ -14,6 +14,7 @@ All helpers live in `.claude/skills/verify/scripts/` and resolve the repo root t
 - James usually has the installed copy (`~/Applications/T3 Usage Bar.app`) running. Never kill, restart or reinstall it while verifying. The helpers start a second copy from `build/` and only ever stop the PID they started (stored in `.verify/pid`).
 - The verify copy reads fixture data through `T3_USAGE_CACHE_DIR`, never the real `~/.t3/caches`, unless you deliberately launch it against that folder.
 - Never capture the full screen. James may be on a video call. `shot.sh` captures only windows owned by the verify PID.
+- Every panel open appears on James's real screen. Open it as few times as the proof needs. Never loop or stress-test open and close cycles (for example, leak tests) without asking him first. A perf run doing exactly that made the panel flash for minutes.
 - Two copies mean twice the pills, so macOS may push the verify copy's pills off the menu bar. That's expected: they still accept accessibility presses, and the panel then opens flush at the top-right without a tail.
 
 ## Launch
@@ -46,7 +47,9 @@ $S/ax.sh closed         # exit 0 only if no panel window is on screen
 $S/ax.sh windows        # "<id> <x> <y> <w> <h>" in top-left screen coords
 ```
 
-Handles: pills are found by the start of their accessibility label (the provider's display name, such as `Claude`, `Codex`, `Grok` or `Antigravity`). The panel is not in the accessibility tree, so prove its contents with `shot.sh`. Panel height is 245 with the tail (menu bar showing) and 235 without (pill hidden or menu bar slid away).
+Handles: pills are found by the start of their accessibility label (the provider's display name, such as `Claude`, `Codex`, `Grok` or `Antigravity`). The panel is not in the accessibility tree, so prove its contents with `shot.sh` (which fails if no panel is open). With `fixtures/mixed`, panel height is 245 with the tail (menu bar showing) and 235 without (pill hidden or menu bar slid away). Other fixtures differ by row count.
+
+`ax.sh open` only ensures that some panel is open. To test re-anchoring to another pill, use `ax.sh press <Other>`.
 
 Parsing without the UI:
 
@@ -80,7 +83,13 @@ Stops only the PID in `.verify/pid`, and only if it's the repo build. Removes th
 
 ## Fixtures
 
-`fixtures/mixed/` covers: Claude 85% (red) with a Fable 28% secondary, Codex 51% (yellow) with 2 reset credits, Grok 12% (green), a disabled Cursor at 99% (hidden), a 1e25 percent (skipped), broken JSON (skipped), and a `grok.json.AbC123` temp file (ignored).
+`fixtures/mixed/` covers: Claude 85% (red) with a Fable 28% secondary, Codex 51% (yellow) with 2 reset credits, Grok 12% (green), a disabled Cursor at 99% (hidden), a 1e25 percent (skipped), broken JSON (skipped), and a `grok.json.AbC123` temp file (ignored). Its `checkedAt` is fixed, so every row also shows "T3 last checked …", which is expected.
+
+`fixtures/edge/` covers accuracy and robustness, and its expected `--check` output is:
+- Claude 64%: a string `usedPercent` on a secondary window is dropped, and the weekly limit still shows.
+- Codex 33%: a string `availableCount` drops only the reset-credits line.
+- Grok 91%: the reset time is in the past and the data is stale, so it shows "Reset …, open T3 Code to refresh" plus "T3 last checked …", with a grey ring and percent.
+- A very long display name, `enabled: "yes"` (ignored, so it's shown), and a negative percent clamped to 0%.
 
 ## Feature map
 

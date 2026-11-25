@@ -6,8 +6,11 @@ set -euo pipefail
 root="$(git -C "$(dirname "$0")" rev-parse --show-toplevel)"
 out="$root/.verify/evidence"
 mkdir -p "$out"
-"$(dirname "$0")/ax.sh" windows | while read -r id x y w h; do
+captured=0
+while read -r id x y w h; do
   file="$out/$1-$id.png"
   screencapture -x -o -l "$id" "$file"
   echo "$file ($w x $h at $x,$y)"
-done
+  captured=1
+done < <("$(dirname "$0")/ax.sh" windows)
+[[ "$captured" == 1 ]] || { echo "No window to capture: the panel is not open." >&2; exit 1; }
