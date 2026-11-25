@@ -1,0 +1,28 @@
+# Menu bar pills
+
+One black capsule per provider that has a weekly limit. Each has a ring gauge around the provider logo and the highest weekly percent.
+
+## Sub-features
+
+- Order is Claude, Codex, Grok, Antigravity, then any other provider alphabetically.
+- Ring colour: green under 40, yellow 40 to 69, red 70 and up (based on the rounded percent shown).
+- Accessibility label: `<Name> <n>% of weekly limit used`.
+- Providers with no weekly window, `enabled: false`, or only invalid percents get no pill.
+
+## How to get to it (user POV)
+
+Launch the app. The pills appear in the menu bar to the left of the system icons.
+
+## Driving it with ax.sh
+
+```bash
+S=.claude/skills/verify/scripts
+$S/launch.sh && $S/ax.sh pills
+```
+
+Expected with `fixtures/mixed`: exactly three lines, in this order: `Claude 85% …`, `Codex 51% …`, `Grok 12% …`. Colours are proven by opening the panel and capturing it (the panel rings use the same colour rule).
+
+## Gotchas
+
+- Pills are images, so their colour can't be read through Accessibility. Prove it from the panel capture.
+- With two copies running, the verify copy's pills may be overflowed off the menu bar. Presses still work.

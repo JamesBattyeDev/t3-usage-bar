@@ -14,8 +14,14 @@ func levelColor(_ percent: Int) -> Color {
     percent >= 70 ? Palette.red : percent >= 40 ? Palette.yellow : Palette.green
 }
 
-func providerIcon(_ name: String?) -> NSImage? {
-    name.flatMap { Bundle.main.url(forResource: $0, withExtension: "svg") }.flatMap(NSImage.init(contentsOf:))
+@MainActor private var iconCache: [String: NSImage] = [:]
+
+@MainActor func providerIcon(_ name: String?) -> NSImage? {
+    guard let name else { return nil }
+    if let cached = iconCache[name] { return cached }
+    let image = Bundle.main.url(forResource: name, withExtension: "svg").flatMap(NSImage.init(contentsOf:))
+    iconCache[name] = image
+    return image
 }
 
 struct Ring: View {
@@ -98,7 +104,7 @@ struct UsagePanel: View {
     static let width: CGFloat = 360
 
     let providers: [ProviderUsage]
-    let tailX: CGFloat
+    let tailX: CGFloat?
     let onClose: () -> Void
 
     private var updated: String {
@@ -108,12 +114,24 @@ struct UsagePanel: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Tail().fill(.black).frame(width: 22, height: 10).padding(.leading, tailX - 11).offset(y: 1)
+            if let tailX {
+                Tail().fill(.black).frame(width: 22, height: 10).padding(.leading, tailX - 11).offset(y: 1)
+            }
             VStack(alignment: .leading, spacing: 4) {
-                HStack(alignment: .firstTextBaseline) {
+                HStack(alignment: .center, spacing: 10) {
                     Text("Weekly Usage").font(.system(size: 17)).foregroundStyle(.white)
                     Spacer()
                     Text(updated).font(.system(size: 12)).foregroundStyle(Palette.muted)
+                    Button(action: onClose) {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 10, weight: .bold))
+                            .foregroundStyle(Palette.muted)
+                            .frame(width: 22, height: 22)
+                            .background(Circle().fill(Palette.panelTrack))
+                            .contentShape(Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Close")
                 }
                 .padding(.horizontal, 6)
                 .padding(.bottom, 8)
@@ -130,8 +148,6 @@ struct UsagePanel: View {
             .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(.black))
         }
         .frame(width: Self.width)
-        .contentShape(Rectangle())
-        .onTapGesture(perform: onClose)
         .environment(\.colorScheme, .dark)
     }
 }

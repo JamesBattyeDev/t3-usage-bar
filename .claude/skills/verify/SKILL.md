@@ -1,0 +1,87 @@
+---
+name: verify
+description: Drive the real T3 Usage Bar macOS menu bar app (Swift, AppKit) against fixture data and capture proof. Use this after any change to the pills, the usage panel, parsing of ~/.t3/caches, or refresh behaviour, before you call the change done.
+---
+
+# Verify T3 Usage Bar
+
+The app is a menu bar–only macOS app (no Dock icon, no main window). A user sees one black pill per provider in the menu bar. Clicking a pill opens a black "Weekly Usage" panel under it. The agent drives it through macOS Accessibility (System Events), and proves it with window-only screen captures and `--check` output.
+
+All helpers live in `.claude/skills/verify/scripts/` and resolve the repo root themselves. Run them from anywhere.
+
+## Isolation and privacy rules
+
+- James usually has the installed copy (`~/Applications/T3 Usage Bar.app`) running. Never kill, restart or reinstall it while verifying. The helpers start a second copy from `build/` and only ever stop the PID they started (stored in `.verify/pid`).
+- The verify copy reads fixture data through `T3_USAGE_CACHE_DIR`, never the real `~/.t3/caches`, unless you deliberately launch it against that folder.
+- Never capture the full screen. James may be on a video call. `shot.sh` captures only windows owned by the verify PID.
+- Two copies mean twice the pills, so macOS may push the verify copy's pills off the menu bar. That's expected: they still accept accessibility presses, and the panel then opens flush at the top-right without a tail.
+
+## Launch
+
+```bash
+.claude/skills/verify/scripts/launch.sh                       # default fixtures: fixtures/mixed
+.claude/skills/verify/scripts/launch.sh path/to/fixture-dir   # any folder of provider JSON files
+```
+
+It runs `./build.sh` (release build plus `.app` bundle), starts the binary with `T3_USAGE_CACHE_DIR`, waits until its menu bar items exist (ready means pills are present, up to 15 s), and prints the PID. It refuses to start a second verify copy. The app log is at `.verify/app.log`.
+
+For live-change tests, copy fixtures into a scratch folder first (`.verify/live-fixtures/`) and launch against that, so the checked-in fixtures never change.
+
+## Doctor
+
+```bash
+.claude/skills/verify/scripts/doctor.sh
+```
+
+Read-only. Checks that the PID is alive, the binary is the repo build (not the installed app), which cache folder it reads, which commit it was built from, and lists the pills. Run this first whenever anything looks off.
+
+## Drive
+
+```bash
+S=.claude/skills/verify/scripts
+$S/ax.sh pills          # "Claude 85% of weekly limit used" ... left to right
+$S/ax.sh open Codex     # ensure the panel is open (presses the pill, retries once); prints its window bounds
+$S/ax.sh press Codex    # one raw press: toggles the panel
+$S/ax.sh closed         # exit 0 only if no panel window is on screen
+$S/ax.sh windows        # "<id> <x> <y> <w> <h>" in top-left screen coords
+```
+
+Handles: pills are found by the start of their accessibility label (the provider's display name, such as `Claude`, `Codex`, `Grok` or `Antigravity`). The panel is not in the accessibility tree, so prove its contents with `shot.sh`. Panel height is 245 with the tail (menu bar showing) and 235 without (pill hidden or menu bar slid away).
+
+Parsing without the UI:
+
+```bash
+swift build -c release && .build/release/T3UsageBar --check [fixture-dir]
+```
+
+This prints one tab-separated line per provider: name, percent, subtitle, reset-credits line.
+
+## Evidence
+
+```bash
+.claude/skills/verify/scripts/shot.sh <name>   # writes .verify/evidence/<name>-<windowID>.png per window
+```
+
+Proof standards:
+- Drive the real path: press the pill through Accessibility, then capture the panel window. Don't call internal functions.
+- Capture the action and the result: `ax.sh pills` output before and after, plus the panel capture.
+- For data changes, change a fixture file the way T3 does (write a temp file, then rename it over the original) and show the pill label changing.
+- Measure performance with `ps -o rss=,time= -p $(cat .verify/pid)` over a stated interval. An idle copy should add only hundredths of a second of CPU per minute.
+
+Evidence stays in `.verify/evidence/` (gitignored) after cleanup.
+
+## Cleanup
+
+```bash
+.claude/skills/verify/scripts/cleanup.sh
+```
+
+Stops only the PID in `.verify/pid`, and only if it's the repo build. Removes the PID file and keeps the evidence. Run it after every failed attempt too. Delete `.verify/live-fixtures/` yourself if you made it.
+
+## Fixtures
+
+`fixtures/mixed/` covers: Claude 85% (red) with a Fable 28% secondary, Codex 51% (yellow) with 2 reset credits, Grok 12% (green), a disabled Cursor at 99% (hidden), a 1e25 percent (skipped), broken JSON (skipped), and a `grok.json.AbC123` temp file (ignored).
+
+## Feature map
+
+See `features/README.md`. Cover every entry point a feature lists, not just the convenient one.

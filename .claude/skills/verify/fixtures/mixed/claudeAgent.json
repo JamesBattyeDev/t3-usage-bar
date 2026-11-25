@@ -1,0 +1,1 @@
+{"displayName":"Claude","enabled":true,"usageLimits":{"checkedAt":"2026-11-25T10:00:00.000Z","windows":[{"id":"seven_day","kind":"weekly","label":"Weekly","usedPercent":85,"resetsAt":"2026-12-01T15:00:00.000Z"},{"id":"seven_day_fable","kind":"weekly","label":"Weekly · Fable","usedPercent":28,"resetsAt":"2026-12-01T15:00:00.000Z"}]}}
