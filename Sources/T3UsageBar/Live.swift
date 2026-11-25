@@ -8,19 +8,25 @@ private let t3CLI = home.appendingPathComponent(".t3/bin/t3")
 enum LiveStatus { case connecting, live, offline, notPaired, rejected }
 
 private struct Frame: Decodable {
+    struct Providers: Decodable { let providers: [Lossy<CacheFile>]? }
     struct Event: Decodable {
-        struct Providers: Decodable { let providers: [Lossy<CacheFile>]? }
         let version: Int?
         let type: String?
         let config: Providers?
         let payload: Providers?
     }
+    struct Exit: Decodable {
+        let tag: String?
+        let value: Providers?
+        private enum CodingKeys: String, CodingKey { case tag = "_tag", value }
+    }
 
     let tag: String?
     let requestId: String?
     let values: [Lossy<Event>]?
+    let exit: Lossy<Exit>?
 
-    private enum CodingKeys: String, CodingKey { case tag = "_tag", requestId, values }
+    private enum CodingKeys: String, CodingKey { case tag = "_tag", requestId, values, exit }
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -28,6 +34,7 @@ private struct Frame: Decodable {
         requestId = (try? container.decode(String.self, forKey: .requestId))
             ?? (try? container.decode(Int.self, forKey: .requestId)).map(String.init)
         values = try? container.decode([Lossy<Event>].self, forKey: .values)
+        exit = try? container.decode(Lossy<Exit>.self, forKey: .exit)
     }
 }
 
@@ -53,10 +60,13 @@ final class LiveConnection {
     private(set) var status = LiveStatus.connecting
     private(set) var providers: [ProviderUsage]?
     var onChange: () -> Void = {}
+    var onRefreshed: (Bool) -> Void = { _ in }
     private var loop: Task<Void, Never>?
     private var socket: URLSessionWebSocketTask?
     private var nextID = 0
     private var lastRefresh = Date.distantPast
+    private var pendingRefresh: String?
+    private var lastMessage = Date()
 
     func start() {
         loop?.cancel()
@@ -68,8 +78,7 @@ final class LiveConnection {
                 let wentLive = await self.session()
                 self.socket = nil
                 self.publish(nil)
-                if self.status == .notPaired || self.status == .rejected { return }
-                delay = wentLive ? 2 : min(delay * 2, 60)
+                delay = wentLive ? 2 : self.status == .notPaired || self.status == .rejected ? 60 : min(delay * 2, 60)
                 try? await Task.sleep(nanoseconds: delay * 1_000_000_000)
             }
         }
@@ -79,6 +88,7 @@ final class LiveConnection {
         guard socket != nil, providers != nil, Date().timeIntervalSince(lastRefresh) >= minimumGap else { return }
         lastRefresh = Date()
         nextID += 1
+        pendingRefresh = String(nextID)
         send(["_tag": "Request", "id": nextID, "tag": "server.refreshProviders", "payload": [String: Any](), "headers": [Any]()])
     }
 
@@ -118,6 +128,7 @@ final class LiveConnection {
         socket.maximumMessageSize = 16 << 20
         socket.resume()
         self.socket = socket
+        lastMessage = Date()
         send(["_tag": "Request", "id": 0, "tag": "subscribeServerConfig", "payload": ["usageLimitSources": true, "workspaceSnapshotsOnDemand": true], "headers": [Any]()])
 
         let ticker = Task { [weak self] in
@@ -125,8 +136,13 @@ final class LiveConnection {
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 15_000_000_000)
                 ticks += 1
-                self?.send(["_tag": "Ping"])
-                if ticks % 20 == 0 { self?.refreshProviders(minimumGap: 0) }
+                guard let self else { return }
+                if Date().timeIntervalSince(self.lastMessage) > 45 {
+                    socket.cancel(with: .goingAway, reason: nil)
+                    return
+                }
+                self.send(["_tag": "Ping"])
+                if ticks % 20 == 0 { self.refreshProviders(minimumGap: 0) }
             }
         }
         defer {
@@ -136,6 +152,7 @@ final class LiveConnection {
 
         var wentLive = false
         while let message = try? await socket.receive() {
+            lastMessage = Date()
             switch message {
             case .string(let text): handle(Data(text.utf8))
             case .data(let data): handle(data)
@@ -148,12 +165,20 @@ final class LiveConnection {
             }
         }
         status = .offline
+        pendingRefresh = nil
         return wentLive
     }
 
     private func handle(_ data: Data) {
         let decoder = JSONDecoder()
         let frames = (try? decoder.decode([Frame].self, from: data)) ?? (try? decoder.decode(Frame.self, from: data)).map { [$0] } ?? []
+        for frame in frames where frame.tag == "Exit" && frame.requestId != nil && frame.requestId == pendingRefresh {
+            pendingRefresh = nil
+            let exit = frame.exit?.value
+            let list = exit?.tag == "Success" ? exit?.value?.providers : nil
+            if let list { publish(providers(from: list)) }
+            onRefreshed(list != nil)
+        }
         for frame in frames where frame.requestId == "0" {
             if frame.tag == "Exit" {
                 socket?.cancel(with: .normalClosure, reason: nil)
@@ -163,12 +188,16 @@ final class LiveConnection {
             for case let event? in (frame.values ?? []).map(\.value) where event.version == 1 {
                 let list = event.type == "snapshot" ? event.config?.providers : event.type == "providerStatuses" ? event.payload?.providers : nil
                 guard let list else { continue }
-                publish(sortedProviders(list.compactMap(\.value).compactMap { file in
-                    file.instanceId?.value.flatMap { usage(from: file, id: $0) }
-                }))
+                publish(providers(from: list))
             }
             send(["_tag": "Ack", "requestId": 0])
         }
+    }
+
+    private func providers(from list: [Lossy<CacheFile>]) -> [ProviderUsage] {
+        sortedProviders(list.compactMap(\.value).compactMap { file in
+            file.instanceId?.value.flatMap { usage(from: file, id: $0) }
+        })
     }
 
     private func publish(_ next: [ProviderUsage]?) {
@@ -179,6 +208,8 @@ final class LiveConnection {
 
     private func send(_ message: [String: Any]) {
         guard let socket, let data = try? JSONSerialization.data(withJSONObject: message) else { return }
-        socket.send(.string(String(decoding: data, as: UTF8.self))) { _ in }
+        socket.send(.string(String(decoding: data, as: UTF8.self))) { error in
+            if error != nil { socket.cancel(with: .goingAway, reason: nil) }
+        }
     }
 }

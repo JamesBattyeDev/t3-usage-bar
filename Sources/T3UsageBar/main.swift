@@ -260,6 +260,12 @@ if let flag = CommandLine.arguments.firstIndex(of: "--check") {
     exit(0)
 }
 
+if CommandLine.arguments.contains("--connect") || CommandLine.arguments.contains("--live"),
+   ProcessInfo.processInfo.environment["T3_USAGE_CACHE_DIR"] != nil {
+    print("--connect and --live talk to the real T3 Code, so they don't run with T3_USAGE_CACHE_DIR set.")
+    exit(2)
+}
+
 if CommandLine.arguments.contains("--connect") {
     let ok = issueToken()
     print(ok ? "Connected. Saved a read-only T3 Code key." : "Couldn't get a key from T3 Code's t3 command.")
@@ -267,16 +273,29 @@ if CommandLine.arguments.contains("--connect") {
 }
 
 if CommandLine.arguments.contains("--live") {
+    setvbuf(stdout, nil, _IOLBF, 0)
+    func printAges(_ providers: [ProviderUsage]) {
+        print(providers.map { "\($0.name) checked \($0.checkedAt.map { "\(Int(-$0.timeIntervalSinceNow))s ago" } ?? "never")" }.joined(separator: " · "))
+    }
     let live = MainActor.assumeIsolated {
         let live = LiveConnection()
-        var updates = 0
+        var printed = false
         live.onChange = {
-            guard let providers = live.providers else { return }
-            updates += 1
-            print(updates == 1 ? "Snapshot:" : "After refresh:")
+            guard !printed, let providers = live.providers else { return }
+            printed = true
+            print("Snapshot:")
             printCheck(providers)
-            print(providers.map { "\($0.name) checked \($0.checkedAt.map { "\(Int(-$0.timeIntervalSinceNow))s ago" } ?? "never")" }.joined(separator: " · "))
-            if updates == 2 { exit(0) }
+            printAges(providers)
+        }
+        live.onRefreshed = { ok in
+            guard ok, let providers = live.providers else {
+                print("Refresh failed.")
+                exit(1)
+            }
+            print("After refresh:")
+            printCheck(providers)
+            printAges(providers)
+            exit(0)
         }
         live.start()
         return live
