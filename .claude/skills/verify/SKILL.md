@@ -40,7 +40,7 @@ Read-only. Checks that the PID is alive, the binary is the repo build (not the i
 
 ```bash
 S=.claude/skills/verify/scripts
-$S/ax.sh pills          # "Claude 85% of weekly limit used" ... left to right
+$S/ax.sh pills          # "Claude 15% of weekly limit left" ... left to right
 $S/ax.sh open Codex     # ensure the panel is open (presses the pill, retries once); prints its window bounds
 $S/ax.sh press Codex    # one raw press: toggles the panel
 $S/ax.sh closed         # exit 0 only if no panel window is on screen
@@ -57,7 +57,7 @@ Parsing without the UI:
 swift build -c release && .build/release/T3UsageBar --check [fixture-dir]
 ```
 
-This prints one tab-separated line per provider: name, percent, subtitle, reset-credits line.
+This prints one tab-separated line per provider: name, percent left, subtitle, secondary limits, reset credits, staleness. Everything the user sees is percent LEFT (100 minus T3's `usedPercent`), matching T3 Code's Limits screen. Fixture files hold `usedPercent`.
 
 ## Evidence
 
@@ -83,14 +83,14 @@ Stops only the PID in `.verify/pid`, and only if it's the repo build. Removes th
 
 ## Fixtures
 
-`fixtures/mixed/` covers: Claude 85% (red) with a Fable 28% secondary, Codex 51% (yellow) with 2 reset credits, Grok 12% (green), a disabled Cursor at 99% (hidden), a 1e25 percent (skipped), broken JSON (skipped), and a `grok.json.AbC123` temp file (ignored). Its `checkedAt` is fixed, so every row also shows "T3 last checked …", which is expected.
+`fixtures/mixed/` covers (values as shown, i.e. left): Claude 15% left with Fable 72% left, Codex 49% left with 2 reset credits, Grok 88% left, a disabled Cursor at 99% (hidden), a 1e25 percent (skipped), broken JSON (skipped), and a `grok.json.AbC123` temp file (ignored). Its `checkedAt` is fixed, so every row also shows "T3 last checked …", which is expected.
 
 `fixtures/edge/` covers accuracy and robustness, and its expected `--check` output is:
-- Claude 64%: a string `usedPercent` on a secondary window is dropped, and the weekly limit still shows.
-- Codex 33%: a string `availableCount` drops only the reset-credits line.
-- Grok 91%: the reset time is in the past and the data is stale, so the subtitle is "Reset …", and a yellow line reads "Open T3 Code to refresh · T3 last checked …", with a grey ring and percent.
-- Fx 22% with "1 reset": numeric (malformed) `resetsAt` and `nextExpiresAt` drop only the dates, never the percent or the credit count.
-- A very long display name, `enabled: "yes"` (ignored, so it's shown), and a negative percent clamped to 0%.
+- Claude 36% left: a string `usedPercent` on a secondary window is dropped, and the weekly limit still shows.
+- Codex 67% left: a string `availableCount` drops only the reset-credits line.
+- Grok 9% left: the reset time is in the past and the data is stale, so the subtitle is "Reset …", and a yellow line reads "Open T3 Code to refresh · T3 last checked …", with a grey ring and percent.
+- Fx 78% left with "1 reset": numeric (malformed) `resetsAt` and `nextExpiresAt` drop only the dates, never the percent or the credit count.
+- A very long display name, `enabled: "yes"` (ignored, so it's shown), and a negative used percent clamped, so it shows 100% left.
 
 ## Feature map
 

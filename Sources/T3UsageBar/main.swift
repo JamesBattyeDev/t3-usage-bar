@@ -75,7 +75,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let renderer = ImageRenderer(content: Pill(provider: provider))
             renderer.scale = NSScreen.main?.backingScaleFactor ?? 2
             item.button?.image = renderer.nsImage
-            item.button?.setAccessibilityLabel("\(provider.name) \(provider.percent)% of weekly limit used")
+            item.button?.setAccessibilityLabel("\(provider.name) \(provider.left)% of weekly limit left")
             rendered[provider.id] = (provider, passed)
         }
         guard panel != nil else { return }
@@ -219,7 +219,7 @@ if let flag = CommandLine.arguments.firstIndex(of: "--check") {
     let providers = loadProviders(in: directory)
     if providers.isEmpty { print("No providers with weekly limits in \(directory.path)") }
     for provider in providers {
-        print([provider.name, "\(provider.percent)%", subtitle(for: provider), resetCreditsLine(for: provider) ?? "", staleLine(for: provider) ?? ""].joined(separator: "\t"))
+        print([provider.name, "\(provider.left)% left", subtitle(for: provider), othersLine(for: provider) ?? "", resetCreditsLine(for: provider) ?? "", staleLine(for: provider) ?? ""].joined(separator: "\t"))
     }
     exit(0)
 }

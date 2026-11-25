@@ -12,6 +12,7 @@ Turns `~/.t3/caches/*.json` (or `T3_USAGE_CACHE_DIR`) into provider rows.
 - Staleness: a `usageLimits.checkedAt` older than 30 minutes adds "T3 last checked …". This matches T3 Code Bar's 30-minute rule.
 - Secondary limits are shown only if they round above 0. Labels have "Weekly · " stripped.
 - Reset credits come from `usageLimits.resetCredits.availableCount` and `nextExpiresAt`.
+- Shown values are percent LEFT, the same as T3 Code's Limits screen: `round(100 - clamp(usedPercent, 0, 100))`, half up. The pill and the row show the provider's weekly window with the least left. Fixture files hold `usedPercent`.
 - Times are local, using the `EEEjmm` template (follows the 12 or 24 hour setting).
 
 ## How to get to it (user POV)
@@ -24,7 +25,7 @@ Indirect: what the pills and panel show.
 swift build -c release && .build/release/T3UsageBar --check .claude/skills/verify/fixtures/mixed
 ```
 
-Expected: three lines (Claude 85%, Codex 51% with `2 resets · expires …`, Grok 12%) and no crash. Also run it against `fixtures/edge` and compare with the expectations in `../SKILL.md`. Against real data: `.build/release/T3UsageBar --check`. The columns are: name, percent, subtitle, credits, staleness.
+Expected: three lines (Claude 15% left with a "Fable 72% left" column, Codex 49% left with `2 resets · expires …`, Grok 88% left) and no crash. Also run it against `fixtures/edge` and compare with the expectations in `../SKILL.md`. Against real data: `.build/release/T3UsageBar --check`. The columns are: name, percent left, subtitle (reset time), secondary limits, credits, staleness.
 
 ## Gotchas
 

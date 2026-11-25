@@ -1,6 +1,6 @@
 # Usage panel
 
-A black rounded panel titled "Weekly Usage" with an X button, and one row per provider: ring, name (one line, truncated), subtitle (reset time and any non-zero secondary limits), an optional green reset-credits line, an optional yellow "T3 last checked … ago" line when T3's data is over 30 minutes old, and the percent. When a provider's reset time has passed, its ring and percent turn grey, the subtitle says "Reset …", and the yellow line starts with "Open T3 Code to refresh".
+A black rounded panel titled "Weekly Limits" with an X button, and one row per provider: ring, name (one line, truncated), subtitle (reset time), a muted line of secondary limits (such as "Fable 72% left"), an optional green reset-credits line, an optional yellow "T3 last checked … ago" line when T3's data is over 30 minutes old, and the percent left with a small "left" label. Rings use the provider's brand colour (the same colours as T3 Code Bar) and show the fraction left. When a provider's reset time has passed, its ring and percent turn grey, the subtitle says "Reset …", and the yellow line starts with "Open T3 Code to refresh".
 
 ## Sub-features
 
@@ -23,7 +23,7 @@ $S/shot.sh panel-open        # proof of contents
 $S/ax.sh press Codex && $S/ax.sh closed   # same pill toggles it closed
 ```
 
-Expected capture with `fixtures/mixed`: rows Claude 85% (red ring) with "Fable 28%", Codex 51% (yellow) with the green resets line, Grok 12% (green). No Cursor row.
+Expected capture with `fixtures/mixed`: rows Claude 15% left (orange ring, mostly empty) with "Fable 72% left", Codex 49% left (white ring) with the green resets line, Grok 88% left (grey ring). No Cursor row.
 
 ## Gotchas
 

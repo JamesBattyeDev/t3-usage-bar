@@ -10,8 +10,23 @@ enum Palette {
     static let muted = Color(red: 0x8E / 255, green: 0x8E / 255, blue: 0x93 / 255)
 }
 
-func levelColor(_ percent: Int) -> Color {
-    percent >= 70 ? Palette.red : percent >= 40 ? Palette.yellow : Palette.green
+private func hex(_ value: UInt32) -> Color {
+    Color(red: Double(value >> 16 & 0xFF) / 255, green: Double(value >> 8 & 0xFF) / 255, blue: Double(value & 0xFF) / 255)
+}
+
+private let brandColors: [String: Color] = [
+    "claudeAgent": hex(0xD97757),
+    "codex": hex(0xF4F4F5),
+    "grok": hex(0xB0B0B0),
+    "antigravity": hex(0x8C7BD1),
+    "cursor": hex(0x8B8B8B),
+    "opencode": hex(0x5B9BBD),
+    "pi": hex(0x4D9F8A),
+    "muse": hex(0x0866FF),
+]
+
+func brandColor(_ id: String) -> Color {
+    brandColors[id] ?? hex(0x8B8B8B)
 }
 
 @MainActor private var iconCache: [String: NSImage] = [:]
@@ -35,8 +50,8 @@ struct Ring: View {
         ZStack {
             Circle().inset(by: line / 2).stroke(track, lineWidth: line)
             Circle().inset(by: line / 2)
-                .trim(from: 0, to: CGFloat(min(max(provider.percent, 0), 100)) / 100)
-                .stroke(provider.resetPassed() ? Palette.muted : levelColor(provider.percent), style: StrokeStyle(lineWidth: line, lineCap: .round))
+                .trim(from: 0, to: CGFloat(provider.left) / 100)
+                .stroke(provider.resetPassed() ? Palette.muted : brandColor(provider.id), style: StrokeStyle(lineWidth: line, lineCap: .round))
                 .rotationEffect(.degrees(-90))
             if let icon = providerIcon(provider.icon) {
                 Image(nsImage: icon).resizable().scaledToFit().frame(width: iconSize, height: iconSize)
@@ -52,15 +67,15 @@ struct Pill: View {
     let provider: ProviderUsage
 
     var body: some View {
-        HStack(spacing: 5) {
-            Ring(provider: provider, size: 18, line: 2, iconSize: 9, track: Palette.pillTrack)
-            Text("\(provider.percent)%")
-                .font(.system(size: 13, weight: .medium).monospacedDigit())
+        HStack(spacing: 6) {
+            Ring(provider: provider, size: 20, line: 2.5, iconSize: 10, track: Palette.pillTrack)
+            Text("\(provider.left)%")
+                .font(.system(size: 14, weight: .semibold).monospacedDigit())
                 .foregroundStyle(provider.resetPassed() ? Palette.muted : .white)
         }
-        .padding(.leading, 3)
-        .padding(.trailing, 9)
-        .frame(height: 22)
+        .padding(.leading, 2)
+        .padding(.trailing, 10)
+        .frame(height: 24)
         .background(Capsule().fill(.black))
     }
 }
@@ -86,6 +101,9 @@ struct ProviderRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(provider.name).font(.system(size: 14, weight: .medium)).foregroundStyle(.white).lineLimit(1)
                 Text(subtitle(for: provider)).font(.system(size: 12)).foregroundStyle(Palette.muted).lineLimit(1)
+                if let others = othersLine(for: provider) {
+                    Text(others).font(.system(size: 12)).foregroundStyle(Palette.muted).lineLimit(1)
+                }
                 if let credits = resetCreditsLine(for: provider) {
                     Text(credits).font(.system(size: 12)).foregroundStyle(Palette.green).lineLimit(1)
                 }
@@ -94,9 +112,12 @@ struct ProviderRow: View {
                 }
             }
             Spacer(minLength: 8)
-            Text("\(provider.percent)%")
-                .font(.system(size: 20, weight: .medium).monospacedDigit())
-                .foregroundStyle(provider.resetPassed() ? Palette.muted : .white)
+            HStack(alignment: .firstTextBaseline, spacing: 3) {
+                Text("\(provider.left)%")
+                    .font(.system(size: 20, weight: .medium).monospacedDigit())
+                    .foregroundStyle(provider.resetPassed() ? Palette.muted : .white)
+                Text("left").font(.system(size: 12)).foregroundStyle(Palette.muted)
+            }
         }
         .padding(.vertical, 8)
         .padding(.horizontal, 6)
@@ -117,7 +138,7 @@ struct UsagePanel: View {
             }
             VStack(alignment: .leading, spacing: 4) {
                 HStack(alignment: .center, spacing: 10) {
-                    Text("Weekly Usage").font(.system(size: 17)).foregroundStyle(.white)
+                    Text("Weekly Limits").font(.system(size: 17)).foregroundStyle(.white)
                     Spacer()
                     Button(action: onClose) {
                         Image(systemName: "xmark")

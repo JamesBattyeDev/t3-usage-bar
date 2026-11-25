@@ -20,6 +20,7 @@ struct LimitWindow: Decodable, Equatable {
 
     var resetDate: Date? { resetsAt.flatMap(parseDate) }
     var percent: Int { max(0, Int((usedPercent ?? 0).rounded())) }
+    var left: Int { Int((100 - min(max(usedPercent ?? 0, 0), 100)).rounded()) }
     var shortLabel: String {
         let trimmed = label
             .replacingOccurrences(of: "Weekly · ", with: "")
@@ -53,7 +54,7 @@ struct ProviderUsage: Identifiable, Equatable {
     let resetCreditsExpire: Date?
     let checkedAt: Date?
 
-    var percent: Int { weekly.percent }
+    var left: Int { weekly.left }
 
     func resetPassed(at now: Date = Date()) -> Bool {
         weekly.resetDate.map { $0 <= now } ?? false
@@ -185,8 +186,11 @@ func subtitle(for provider: ProviderUsage, at now: Date = Date()) -> String {
     if let reset = provider.weekly.resetDate {
         parts.append(provider.resetPassed(at: now) ? "Reset \(formatReset(reset))" : "Resets \(formatReset(reset))")
     }
-    parts += provider.others.map { "\($0.shortLabel) \($0.percent)%" }
     return parts.joined(separator: " · ")
+}
+
+func othersLine(for provider: ProviderUsage) -> String? {
+    provider.others.isEmpty ? nil : provider.others.map { "\($0.shortLabel) \($0.left)% left" }.joined(separator: " · ")
 }
 
 func staleLine(for provider: ProviderUsage, at now: Date = Date()) -> String? {
