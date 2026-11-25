@@ -27,6 +27,6 @@ This folder is the maintained source for verifying what a user sees and does wit
 |---|---|---|
 | Menu bar pills | [menu-bar-pills.md](menu-bar-pills.md) | App launch, data change |
 | Usage panel | [usage-panel.md](usage-panel.md) | Left-click a pill, X button, click elsewhere, click the same pill |
-| Live refresh | [live-refresh.md](live-refresh.md) | T3 rewrites a cache file; 60 s fallback |
+| Live refresh | [live-refresh.md](live-refresh.md) | T3 pushes over the websocket; panel open and 5 min refresh; cache file rewrite; 60 s fallback |
 | Right-click menu | [right-click-menu.md](right-click-menu.md) | Right-click a pill |
 | Cache parsing | [cache-parsing.md](cache-parsing.md) | `--check [dir]`, app launch |

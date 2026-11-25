@@ -4,7 +4,8 @@ Native macOS menu bar app that shows T3 Code's weekly usage per provider. Swift,
 
 ## How it works
 
-- Reads `~/.t3/caches/*.json`, which T3 Code writes. Each provider file has `usageLimits.windows[]` (`id`, `label`, `kind`, `usedPercent`, `resetsAt`). Codex also has `usageLimits.resetCredits`.
+- Live first: connects to T3 Code's local server (port from `~/.t3/userdata/server-runtime.json`) with a read-only key in `~/Library/Application Support/T3 Usage Bar/token`, subscribes to its config stream, and calls `server.refreshProviders` on connect, on panel open (max once a minute) and every 5 minutes. See `Sources/T3UsageBar/Live.swift`.
+- Fallback, and all verify copies: reads `~/.t3/caches/*.json`, which T3 Code writes. Each provider file has `usageLimits.windows[]` (`id`, `label`, `kind`, `usedPercent`, `resetsAt`). Codex also has `usageLimits.resetCredits`.
 - One menu bar pill per provider with a weekly limit: a ring around the logo, plus the percent left of its tightest weekly window.
 - Clicking any pill opens one black panel listing every provider. Right-click opens Launch at Login and Quit.
 - Numbers are percent LEFT, the same as T3 Code's Limits screen. Rings show the fraction left, in each provider's brand colour (taken from T3 Code Bar).
@@ -15,6 +16,8 @@ Native macOS menu bar app that shows T3 Code's weekly usage per provider. Swift,
 - `./build.sh` builds `build/T3 Usage Bar.app` (ad-hoc signed).
 - `./build.sh install` also installs to `~/Applications` and relaunches it.
 - `.build/release/T3UsageBar --check [dir]` prints what the app parses, from `~/.t3/caches` or a fixture folder.
+- `.build/release/T3UsageBar --live` prints the live snapshot, forces one refresh and prints again, with each provider's last-checked age.
+- `.build/release/T3UsageBar --connect` issues a new read-only key via `~/.t3/bin/t3 auth session issue`. Only when the key is missing or revoked; each run adds a session in T3.
 
 ## Ship
 
@@ -24,6 +27,7 @@ Native macOS menu bar app that shows T3 Code's weekly usage per provider. Swift,
 ## Files
 
 - `Sources/T3UsageBar/Usage.swift`: cache parsing and text formatting.
+- `Sources/T3UsageBar/Live.swift`: the live connection to T3 Code and key issuing.
 - `Sources/T3UsageBar/Views.swift`: the pill, ring and panel.
 - `Sources/T3UsageBar/main.swift`: status items, the panel window, the right-click menu, and `--check`.
 - `Resources/*.svg`: white provider logos, copied from t3code-bar (MIT).

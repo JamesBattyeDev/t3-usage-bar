@@ -61,17 +61,18 @@ struct ProviderUsage: Identifiable, Equatable {
     }
 }
 
-private struct Lossy<Value: Decodable>: Decodable {
+struct Lossy<Value: Decodable>: Decodable {
     let value: Value?
     init(from decoder: Decoder) throws { value = try? Value(from: decoder) }
 }
 
-private struct CacheFile: Decodable {
+struct CacheFile: Decodable {
     struct Limits: Decodable {
         let checkedAt: Lossy<String>?
         let windows: Lossy<[Lossy<LimitWindow>]>?
         let resetCredits: Lossy<ResetCredits>?
     }
+    let instanceId: Lossy<String>?
     let displayName: Lossy<String>?
     let enabled: Lossy<Bool>?
     let usageLimits: Lossy<Limits>?
@@ -113,10 +114,14 @@ final class UsageLoader {
             }
         }
         cache = next
-        return next.values.compactMap(\.provider).sorted {
-            let a = providerOrder[$0.id]?.rank ?? Int.max, b = providerOrder[$1.id]?.rank ?? Int.max
-            return a == b ? $0.name < $1.name : a < b
-        }
+        return sortedProviders(next.values.compactMap(\.provider))
+    }
+}
+
+func sortedProviders(_ providers: [ProviderUsage]) -> [ProviderUsage] {
+    providers.sorted {
+        let a = providerOrder[$0.id]?.rank ?? Int.max, b = providerOrder[$1.id]?.rank ?? Int.max
+        return a == b ? $0.name < $1.name : a < b
     }
 }
 
@@ -126,15 +131,17 @@ func loadProviders(in directory: URL = cacheDirectory) -> [ProviderUsage] {
 
 private func parseProvider(at url: URL) -> ProviderUsage? {
     guard let data = try? Data(contentsOf: url),
-          let file = try? JSONDecoder().decode(CacheFile.self, from: data),
-          file.enabled?.value != false,
-          let limits = file.usageLimits?.value
+          let file = try? JSONDecoder().decode(CacheFile.self, from: data)
     else { return nil }
+    return usage(from: file, id: url.deletingPathExtension().lastPathComponent)
+}
+
+func usage(from file: CacheFile, id: String) -> ProviderUsage? {
+    guard file.enabled?.value != false, let limits = file.usageLimits?.value else { return nil }
     let measured = (limits.windows?.value ?? [])
         .compactMap(\.value)
         .filter { ($0.usedPercent.map { $0.isFinite && abs($0) < 100_000 }) == true }
     guard let weekly = measured.filter({ $0.kind == "weekly" }).max(by: { $0.usedPercent! < $1.usedPercent! }) else { return nil }
-    let id = url.deletingPathExtension().lastPathComponent
     let credits = limits.resetCredits?.value
     return ProviderUsage(
         id: id,

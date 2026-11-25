@@ -1,6 +1,10 @@
 # Live refresh
 
-The app watches the cache folder with a kqueue directory watcher, and only re-parses files whose modified time or size changed. A 60 s fallback timer (30 s tolerance) catches in-place writes and re-attaches the watcher if the folder was missing.
+The installed app gets its numbers live from T3 Code's local server. It reads the port from `~/.t3/userdata/server-runtime.json`, swaps a read-only key (`~/Library/Application Support/T3 Usage Bar/token`, mode 600) for a websocket ticket, and subscribes to `subscribeServerConfig`. Provider updates arrive as pushed chunks. It also sends `server.refreshProviders` when it connects, when the panel opens (at most once a minute) and every 5 minutes, which makes T3 re-check every provider's limits. Disconnects retry with backoff up to 60 s.
+
+Copies started with `T3_USAGE_CACHE_DIR` (every verify copy) never go live. They read only the fixture folder.
+
+When live data isn't available (no key, key rejected, T3 not running), the app reads the cache folder instead. That fallback watches the cache folder with a kqueue directory watcher, and only re-parses files whose modified time or size changed. A 60 s fallback timer (30 s tolerance) catches in-place writes and re-attaches the watcher if the folder was missing.
 
 ## Sub-features
 
@@ -11,9 +15,17 @@ The app watches the cache folder with a kqueue directory watcher, and only re-pa
 
 ## How to get to it (user POV)
 
-Keep T3 Code running. When it refreshes limits, the pills change on their own.
+Keep T3 Code running. The pills change on their own. Right-click a pill: the first menu line says "Live from T3 Code", "Waiting for T3 Code", or offers "Connect to T3 Code" when there's no working key.
 
-## Driving it with ax.sh
+## Driving the live path
+
+```bash
+swift build -c release && .build/release/T3UsageBar --live
+```
+
+Read-only against the real T3. It prints the pushed snapshot with each provider's "checked N s ago", sends one refresh, and prints again when T3 pushes newer data. Proof of freshness: every "checked" age is a few seconds after the refresh. Measured on 2026-11-25: Grok went from 2271 s to 2 s. `--connect` issues a new key through `~/.t3/bin/t3 auth session issue --scope orchestration:read`. Don't run it unless the key is missing or rejected, because each run adds a session in T3's Authorized clients.
+
+## Driving the cache fallback with ax.sh
 
 ```bash
 S=.claude/skills/verify/scripts

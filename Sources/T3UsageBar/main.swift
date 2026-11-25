@@ -5,7 +5,9 @@ import SwiftUI
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private let loader = UsageLoader()
-    private let autosavePrefix = ProcessInfo.processInfo.environment["T3_USAGE_CACHE_DIR"] == nil ? "usage" : "verify-usage"
+    private let usesFixtures = ProcessInfo.processInfo.environment["T3_USAGE_CACHE_DIR"] != nil
+    private lazy var autosavePrefix = usesFixtures ? "verify-usage" : "usage"
+    private lazy var live: LiveConnection? = usesFixtures ? nil : LiveConnection()
     private var items: [String: NSStatusItem] = [:]
     private var rendered: [String: (provider: ProviderUsage, resetPassed: Bool)] = [:]
     private var providers: [ProviderUsage] = []
@@ -20,6 +22,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var pendingRefresh: DispatchWorkItem?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        live?.onChange = { [weak self] in self?.refresh() }
+        live?.start()
         refresh()
         watchCacheDirectory()
         fallbackTimer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
@@ -59,7 +63,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func refresh() {
-        providers = loader.load()
+        providers = live?.providers ?? loader.load()
         let ids = Set(providers.map(\.id))
         for (id, item) in items where !ids.contains(id) {
             NSStatusBar.system.removeStatusItem(item)
@@ -103,6 +107,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         } else if panel != nil, anchorID == id {
             closePanel()
         } else {
+            live?.refreshProviders()
             refresh()
             anchorID = id.flatMap { items[$0] == nil ? nil : $0 } ?? providers.first?.id
             guard anchor != nil else { return }
@@ -191,6 +196,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func showMenu(at button: NSStatusBarButton) {
         let menu = NSMenu()
+        if let live {
+            switch live.status {
+            case .live:
+                menu.addItem(NSMenuItem(title: "Live from T3 Code", action: nil, keyEquivalent: ""))
+            case .connecting, .offline:
+                menu.addItem(NSMenuItem(title: "Waiting for T3 Code", action: nil, keyEquivalent: ""))
+            case .notPaired, .rejected:
+                let connect = NSMenuItem(title: "Connect to T3 Code", action: #selector(connectT3), keyEquivalent: "")
+                connect.target = self
+                menu.addItem(connect)
+            }
+            menu.addItem(.separator())
+        }
         let login = NSMenuItem(title: "Launch at Login", action: #selector(toggleLogin), keyEquivalent: "")
         login.target = self
         login.state = SMAppService.mainApp.status == .enabled ? .on : .off
@@ -198,6 +216,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(.separator())
         menu.addItem(NSMenuItem(title: "Quit T3 Usage Bar", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
         menu.popUp(positioning: nil, at: NSPoint(x: 0, y: button.bounds.height + 5), in: button)
+    }
+
+    @objc private func connectT3() {
+        Task {
+            if await Task.detached(operation: { issueToken() }).value {
+                live?.start()
+            } else {
+                NSApp.activate(ignoringOtherApps: true)
+                let alert = NSAlert()
+                alert.messageText = "Couldn't connect to T3 Code"
+                alert.informativeText = "Open T3 Code once so its t3 command is set up, then try again."
+                alert.runModal()
+            }
+        }
     }
 
     @objc private func toggleLogin() {
@@ -213,15 +245,45 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 }
 
+func printCheck(_ providers: [ProviderUsage]) {
+    for provider in providers {
+        print([provider.name, "\(provider.left)% left", subtitle(for: provider), othersLine(for: provider) ?? "", resetCreditsLine(for: provider) ?? "", refreshLine(for: provider) ?? ""].joined(separator: "\t"))
+    }
+}
+
 if let flag = CommandLine.arguments.firstIndex(of: "--check") {
     let args = CommandLine.arguments
     let directory = args.indices.contains(flag + 1) ? URL(fileURLWithPath: args[flag + 1]) : cacheDirectory
     let providers = loadProviders(in: directory)
     if providers.isEmpty { print("No providers with weekly limits in \(directory.path)") }
-    for provider in providers {
-        print([provider.name, "\(provider.left)% left", subtitle(for: provider), othersLine(for: provider) ?? "", resetCreditsLine(for: provider) ?? "", refreshLine(for: provider) ?? ""].joined(separator: "\t"))
-    }
+    printCheck(providers)
     exit(0)
+}
+
+if CommandLine.arguments.contains("--connect") {
+    let ok = issueToken()
+    print(ok ? "Connected. Saved a read-only T3 Code key." : "Couldn't get a key from T3 Code's t3 command.")
+    exit(ok ? 0 : 1)
+}
+
+if CommandLine.arguments.contains("--live") {
+    let live = MainActor.assumeIsolated {
+        let live = LiveConnection()
+        var updates = 0
+        live.onChange = {
+            guard let providers = live.providers else { return }
+            updates += 1
+            print(updates == 1 ? "Snapshot:" : "After refresh:")
+            printCheck(providers)
+            print(providers.map { "\($0.name) checked \($0.checkedAt.map { "\(Int(-$0.timeIntervalSinceNow))s ago" } ?? "never")" }.joined(separator: " · "))
+            if updates == 2 { exit(0) }
+        }
+        live.start()
+        return live
+    }
+    RunLoop.main.run(until: Date() + 90)
+    print("No refresh within 90 s: \(MainActor.assumeIsolated { live.status })")
+    exit(1)
 }
 
 MainActor.assumeIsolated {
