@@ -47,7 +47,7 @@ $S/ax.sh closed         # exit 0 only if no panel window is on screen
 $S/ax.sh windows        # "<id> <x> <y> <w> <h>" in top-left screen coords
 ```
 
-Handles: pills are found by the start of their accessibility label (the provider's display name, such as `Claude`, `Codex`, `Grok` or `Antigravity`). The panel is not in the accessibility tree, so prove its contents with `shot.sh` (which fails if no panel is open). With `fixtures/mixed`, panel height is 245 with the tail (menu bar showing) and 235 without (pill hidden or menu bar slid away). Other fixtures differ by row count.
+Handles: pills are found by the start of their accessibility label (the provider's display name, such as `Claude`, `Codex`, `Grok` or `Antigravity`). The panel is not in the accessibility tree, so prove its contents with `shot.sh` (which fails if no panel is open). Don't assert on panel height, because it depends on how many lines each row has. Check placement from `ax.sh windows` instead: with the tail, the panel's top `y` sits just under the menu bar (about 25); flush at the top without a tail, `y` is 4. Check the rows themselves from the capture.
 
 `ax.sh open` only ensures that some panel is open. To test re-anchoring to another pill, use `ax.sh press <Other>`.
 
@@ -88,7 +88,8 @@ Stops only the PID in `.verify/pid`, and only if it's the repo build. Removes th
 `fixtures/edge/` covers accuracy and robustness, and its expected `--check` output is:
 - Claude 64%: a string `usedPercent` on a secondary window is dropped, and the weekly limit still shows.
 - Codex 33%: a string `availableCount` drops only the reset-credits line.
-- Grok 91%: the reset time is in the past and the data is stale, so it shows "Reset …, open T3 Code to refresh" plus "T3 last checked …", with a grey ring and percent.
+- Grok 91%: the reset time is in the past and the data is stale, so the subtitle is "Reset …", and a yellow line reads "Open T3 Code to refresh · T3 last checked …", with a grey ring and percent.
+- Fx 22% with "1 reset": numeric (malformed) `resetsAt` and `nextExpiresAt` drop only the dates, never the percent or the credit count.
 - A very long display name, `enabled: "yes"` (ignored, so it's shown), and a negative percent clamped to 0%.
 
 ## Feature map

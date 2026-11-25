@@ -6,7 +6,7 @@ Turns `~/.t3/caches/*.json` (or `T3_USAGE_CACHE_DIR`) into provider rows.
 
 - Only `*.json` files. Temp files like `codex.json.AbC123` are ignored.
 - The weekly percent is the highest `usedPercent` among `kind: "weekly"` windows.
-- Windows with a missing, non-finite, non-numeric or absurd (≥ 100000) percent are dropped one by one. Every field decodes leniently, so one malformed field never hides a valid weekly limit, and a bad file never hides the others.
+- Windows with a missing, non-finite, non-numeric or absurd (≥ 100000) percent are dropped one by one. Every field decodes leniently, down to each field inside a window and inside `resetCredits`, so a malformed timestamp only drops that date. One malformed field never hides a valid weekly limit, and a bad file never hides the others.
 - Negative percents clamp to 0.
 - The re-parse cache key is file identity plus modified time plus size, so an atomic replace with the same size and time is still picked up.
 - Staleness: a `usageLimits.checkedAt` older than 30 minutes adds "T3 last checked …". This matches T3 Code Bar's 30-minute rule.

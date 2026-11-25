@@ -1,11 +1,11 @@
 # Usage panel
 
-A black rounded panel titled "Weekly Usage" with an X button, and one row per provider: ring, name (one line, truncated), subtitle (reset time and any non-zero secondary limits), an optional green reset-credits line, an optional yellow "T3 last checked … ago" line when T3's data is over 30 minutes old, and the percent. When a provider's reset time has passed, its ring and percent turn grey and the subtitle says "Reset …, open T3 Code to refresh".
+A black rounded panel titled "Weekly Usage" with an X button, and one row per provider: ring, name (one line, truncated), subtitle (reset time and any non-zero secondary limits), an optional green reset-credits line, an optional yellow "T3 last checked … ago" line when T3's data is over 30 minutes old, and the percent. When a provider's reset time has passed, its ring and percent turn grey, the subtitle says "Reset …", and the yellow line starts with "Open T3 Code to refresh".
 
 ## Sub-features
 
-- Opens under the clicked pill, with a tail pointing at it (height 245).
-- If the pill isn't visible in a menu bar strip (overflowed, or the menu bar has slid away in full screen), there's no tail (height 235) and the panel sits flush at the top of the screen. While open, it keeps its x position and only slides vertically (0.22 s ease-out).
+- Opens under the clicked pill, with a tail pointing at it (panel top y ≈ 25 in `ax.sh windows`).
+- If the pill isn't visible in a menu bar strip (overflowed, or the menu bar has slid away in full screen), there's no tail and the panel sits 4 pt from the top of the screen (y = 4). While open, it keeps its x position and only slides vertically (0.22 s ease-out).
 - Closes by: the X button, clicking the same pill, or clicking anywhere outside (global mouse monitor). Clicking a different pill re-anchors it.
 - Stays open when other providers appear or disappear. If its own provider disappears, it re-anchors to the first pill and keeps its x position.
 - Codex row shows `2 resets · expires <day time>` in green.
@@ -18,7 +18,7 @@ Left-click any pill. Click X to close.
 
 ```bash
 S=.claude/skills/verify/scripts
-$S/ax.sh open Codex          # prints "<id> <x> <y> 360 245" (or 235 without tail)
+$S/ax.sh open Codex          # prints "<id> <x> <y> 360 <h>"; y ≈ 25 with tail, 4 when flush
 $S/shot.sh panel-open        # proof of contents
 $S/ax.sh press Codex && $S/ax.sh closed   # same pill toggles it closed
 ```

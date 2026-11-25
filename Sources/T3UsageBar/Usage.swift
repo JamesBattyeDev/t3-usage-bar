@@ -7,6 +7,17 @@ struct LimitWindow: Decodable, Equatable {
     let usedPercent: Double?
     let resetsAt: String?
 
+    private enum CodingKeys: String, CodingKey { case id, label, kind, usedPercent, resetsAt }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(String.self, forKey: .id)
+        label = (try? container.decode(String.self, forKey: .label)) ?? id
+        kind = try? container.decode(String.self, forKey: .kind)
+        usedPercent = try? container.decode(Double.self, forKey: .usedPercent)
+        resetsAt = try? container.decode(String.self, forKey: .resetsAt)
+    }
+
     var resetDate: Date? { resetsAt.flatMap(parseDate) }
     var percent: Int { max(0, Int((usedPercent ?? 0).rounded())) }
     var shortLabel: String {
@@ -20,6 +31,14 @@ struct LimitWindow: Decodable, Equatable {
 struct ResetCredits: Decodable {
     let availableCount: Int?
     let nextExpiresAt: String?
+
+    private enum CodingKeys: String, CodingKey { case availableCount, nextExpiresAt }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        availableCount = try? container.decode(Int.self, forKey: .availableCount)
+        nextExpiresAt = try? container.decode(String.self, forKey: .nextExpiresAt)
+    }
 
     var expiryDate: Date? { nextExpiresAt.flatMap(parseDate) }
 }
@@ -164,14 +183,16 @@ func formatAge(_ age: TimeInterval) -> String {
 func subtitle(for provider: ProviderUsage, at now: Date = Date()) -> String {
     var parts: [String] = []
     if let reset = provider.weekly.resetDate {
-        parts.append(provider.resetPassed(at: now) ? "Reset \(formatReset(reset)), open T3 Code to refresh" : "Resets \(formatReset(reset))")
+        parts.append(provider.resetPassed(at: now) ? "Reset \(formatReset(reset))" : "Resets \(formatReset(reset))")
     }
     parts += provider.others.map { "\($0.shortLabel) \($0.percent)%" }
     return parts.joined(separator: " · ")
 }
 
 func staleLine(for provider: ProviderUsage, at now: Date = Date()) -> String? {
-    provider.staleAge(at: now).map { "T3 last checked \(formatAge($0))" }
+    let age = provider.staleAge(at: now).map { "T3 last checked \(formatAge($0))" }
+    guard provider.resetPassed(at: now) else { return age }
+    return ["Open T3 Code to refresh", age].compactMap { $0 }.joined(separator: " · ")
 }
 
 func resetCreditsLine(for provider: ProviderUsage) -> String? {
