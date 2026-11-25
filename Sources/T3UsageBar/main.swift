@@ -53,8 +53,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         } else if panel != nil, anchor === sender {
             closePanel()
         } else {
-            providers = loadProviders()
-            showPanel(at: sender)
+            let id = items.first { $0.item.button === sender }?.id
+            refresh()
+            if let button = (items.first { $0.id == id } ?? items.first)?.item.button {
+                showPanel(at: button)
+            }
         }
     }
 
@@ -65,7 +68,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let visible = screen.visibleFrame
         let x = min(max(buttonRect.midX - 38, visible.minX + 8), visible.maxX - width - 8)
         let tailX = min(max(buttonRect.midX - x, 24), width - 24)
-        let host = NSHostingView(rootView: UsagePanel(providers: providers, tailX: tailX))
+        let host = NSHostingView(rootView: UsagePanel(providers: providers, tailX: tailX) { [weak self] in self?.closePanel() })
         let size = host.fittingSize
         let frame = NSRect(x: x, y: buttonRect.minY - 3 - size.height, width: width, height: size.height)
 
@@ -126,9 +129,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 }
 
-if CommandLine.arguments.contains("--check") {
-    let providers = loadProviders()
-    if providers.isEmpty { print("No providers with weekly limits in \(cacheDirectory.path)") }
+if let flag = CommandLine.arguments.firstIndex(of: "--check") {
+    let args = CommandLine.arguments
+    let directory = args.indices.contains(flag + 1) ? URL(fileURLWithPath: args[flag + 1]) : cacheDirectory
+    let providers = loadProviders(in: directory)
+    if providers.isEmpty { print("No providers with weekly limits in \(directory.path)") }
     for provider in providers {
         print([provider.name, "\(provider.percent)%", subtitle(for: provider), resetCreditsLine(for: provider) ?? ""].joined(separator: "\t"))
     }

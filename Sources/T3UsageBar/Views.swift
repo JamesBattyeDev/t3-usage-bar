@@ -99,6 +99,7 @@ struct UsagePanel: View {
 
     let providers: [ProviderUsage]
     let tailX: CGFloat
+    let onClose: () -> Void
 
     private var updated: String {
         guard let latest = providers.compactMap(\.checkedAt).max() else { return "" }
@@ -129,6 +130,8 @@ struct UsagePanel: View {
             .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(.black))
         }
         .frame(width: Self.width)
+        .contentShape(Rectangle())
+        .onTapGesture(perform: onClose)
         .environment(\.colorScheme, .dark)
     }
 }

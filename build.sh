@@ -11,6 +11,7 @@ cp Resources/*.svg "$app/Contents/Resources/"
 codesign --force --sign - "$app"
 if [[ "${1:-}" == install ]]; then
   pkill -x T3UsageBar || true
+  mkdir -p "$HOME/Applications"
   rm -rf "$HOME/Applications/T3 Usage Bar.app"
   cp -R "$app" "$HOME/Applications/"
   open "$HOME/Applications/T3 Usage Bar.app"

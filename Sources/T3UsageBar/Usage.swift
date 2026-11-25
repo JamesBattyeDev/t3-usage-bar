@@ -67,7 +67,7 @@ func loadProviders(in directory: URL = cacheDirectory) -> [ProviderUsage] {
                   file.enabled != false,
                   let limits = file.usageLimits
             else { return nil }
-            let measured = (limits.windows ?? []).filter { $0.usedPercent != nil }
+            let measured = (limits.windows ?? []).filter { ($0.usedPercent.map { $0.isFinite && abs($0) < 100_000 }) == true }
             guard let weekly = measured.filter({ $0.kind == "weekly" }).max(by: { $0.usedPercent! < $1.usedPercent! }) else { return nil }
             let id = url.deletingPathExtension().lastPathComponent
             return ProviderUsage(
