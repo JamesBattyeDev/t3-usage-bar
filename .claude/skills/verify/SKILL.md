@@ -5,7 +5,7 @@ description: Drive the real T3 Usage Bar macOS menu bar app (Swift, AppKit) agai
 
 # Verify T3 Usage Bar
 
-The app is a menu bar–only macOS app (no Dock icon, no main window). A user sees one black pill per provider in the menu bar. Clicking a pill opens a black "Weekly Usage" panel under it. The agent drives it through macOS Accessibility (System Events), and proves it with window-only screen captures and `--check` output.
+The app is a menu bar–only macOS app (no Dock icon, no main window). A user sees one black pill per provider in the menu bar. Clicking a pill opens a black "Weekly Limits" panel under it. The agent drives it through macOS Accessibility (System Events), and proves it with window-only screen captures and `--check` output.
 
 All helpers live in `.claude/skills/verify/scripts/` and resolve the repo root themselves. Run them from anywhere.
 
@@ -57,7 +57,7 @@ Parsing without the UI:
 swift build -c release && .build/release/T3UsageBar --check [fixture-dir]
 ```
 
-This prints one tab-separated line per provider: name, percent left, subtitle, secondary limits, reset credits, staleness. Everything the user sees is percent LEFT (100 minus T3's `usedPercent`), matching T3 Code's Limits screen. Fixture files hold `usedPercent`.
+This prints one tab-separated line per provider: name, percent left, subtitle, secondary limits, reset credits, refresh hint. Everything the user sees is percent LEFT (100 minus T3's `usedPercent`), matching T3 Code's Limits screen. Fixture files hold `usedPercent`.
 
 ## Evidence
 
@@ -83,12 +83,12 @@ Stops only the PID in `.verify/pid`, and only if it's the repo build. Removes th
 
 ## Fixtures
 
-`fixtures/mixed/` covers (values as shown, i.e. left): Claude 15% left with Fable 72% left, Codex 49% left with 2 reset credits, Grok 88% left, a disabled Cursor at 99% (hidden), a 1e25 percent (skipped), broken JSON (skipped), and a `grok.json.AbC123` temp file (ignored). Its `checkedAt` is fixed, so every row also shows "T3 last checked …", which is expected.
+`fixtures/mixed/` covers (values as shown, i.e. left): Claude 15% left with Fable 72% left, Codex 49% left with 2 reset credits, Grok 88% left, a disabled Cursor at 99% (hidden), a 1e25 percent (skipped), broken JSON (skipped), and a `grok.json.AbC123` temp file (ignored).
 
 `fixtures/edge/` covers accuracy and robustness, and its expected `--check` output is:
 - Claude 36% left: a string `usedPercent` on a secondary window is dropped, and the weekly limit still shows.
 - Codex 67% left: a string `availableCount` drops only the reset-credits line.
-- Grok 9% left: the reset time is in the past and the data is stale, so the subtitle is "Reset …", and a yellow line reads "Open T3 Code to refresh · T3 last checked …", with a grey ring and percent.
+- Grok 9% left: the reset time is in the past, so the subtitle is "Reset …", a yellow line reads "Open T3 Code to refresh", and the ring and percent are grey.
 - Fx 78% left with "1 reset": numeric (malformed) `resetsAt` and `nextExpiresAt` drop only the dates, never the percent or the credit count.
 - A very long display name, `enabled: "yes"` (ignored, so it's shown), and a negative used percent clamped, so it shows 100% left.
 

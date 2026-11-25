@@ -59,15 +59,7 @@ struct ProviderUsage: Identifiable, Equatable {
     func resetPassed(at now: Date = Date()) -> Bool {
         weekly.resetDate.map { $0 <= now } ?? false
     }
-
-    func staleAge(at now: Date = Date()) -> TimeInterval? {
-        guard let checkedAt else { return nil }
-        let age = now.timeIntervalSince(checkedAt)
-        return age > staleAfter ? age : nil
-    }
 }
-
-let staleAfter: TimeInterval = 30 * 60
 
 private struct Lossy<Value: Decodable>: Decodable {
     let value: Value?
@@ -176,11 +168,6 @@ func formatReset(_ date: Date) -> String {
     resetFormatter.string(from: date)
 }
 
-func formatAge(_ age: TimeInterval) -> String {
-    let minutes = Int(age / 60)
-    return minutes < 60 ? "\(minutes)m ago" : minutes < 1440 ? "\(minutes / 60)h ago" : "\(minutes / 1440)d ago"
-}
-
 func subtitle(for provider: ProviderUsage, at now: Date = Date()) -> String {
     var parts: [String] = []
     if let reset = provider.weekly.resetDate {
@@ -193,10 +180,8 @@ func othersLine(for provider: ProviderUsage) -> String? {
     provider.others.isEmpty ? nil : provider.others.map { "\($0.shortLabel) \($0.left)% left" }.joined(separator: " · ")
 }
 
-func staleLine(for provider: ProviderUsage, at now: Date = Date()) -> String? {
-    let age = provider.staleAge(at: now).map { "T3 last checked \(formatAge($0))" }
-    guard provider.resetPassed(at: now) else { return age }
-    return ["Open T3 Code to refresh", age].compactMap { $0 }.joined(separator: " · ")
+func refreshLine(for provider: ProviderUsage, at now: Date = Date()) -> String? {
+    provider.resetPassed(at: now) ? "Open T3 Code to refresh" : nil
 }
 
 func resetCreditsLine(for provider: ProviderUsage) -> String? {

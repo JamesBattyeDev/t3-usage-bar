@@ -1,6 +1,6 @@
 # Usage panel
 
-A black rounded panel titled "Weekly Limits" with an X button, and one row per provider: ring, name (one line, truncated), subtitle (reset time), a muted line of secondary limits (such as "Fable 72% left"), an optional green reset-credits line, an optional yellow "T3 last checked … ago" line when T3's data is over 30 minutes old, and the percent left with a small "left" label. Rings use the provider's brand colour (the same colours as T3 Code Bar) and show the fraction left. When a provider's reset time has passed, its ring and percent turn grey, the subtitle says "Reset …", and the yellow line starts with "Open T3 Code to refresh".
+A black rounded panel titled "Weekly Limits" with an X button, and one row per provider: ring, name (one line, truncated), subtitle (reset time), a muted line of secondary limits (such as "Fable 72% left"), an optional green reset-credits line, and the percent left with a small "left" label. Rings use the provider's brand colour (the same colours as T3 Code Bar) and show the fraction left. When a provider's reset time has passed, its ring and percent turn grey, the subtitle says "Reset …", and a yellow "Open T3 Code to refresh" line appears.
 
 ## Sub-features
 

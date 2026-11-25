@@ -219,7 +219,7 @@ if let flag = CommandLine.arguments.firstIndex(of: "--check") {
     let providers = loadProviders(in: directory)
     if providers.isEmpty { print("No providers with weekly limits in \(directory.path)") }
     for provider in providers {
-        print([provider.name, "\(provider.left)% left", subtitle(for: provider), othersLine(for: provider) ?? "", resetCreditsLine(for: provider) ?? "", staleLine(for: provider) ?? ""].joined(separator: "\t"))
+        print([provider.name, "\(provider.left)% left", subtitle(for: provider), othersLine(for: provider) ?? "", resetCreditsLine(for: provider) ?? "", refreshLine(for: provider) ?? ""].joined(separator: "\t"))
     }
     exit(0)
 }

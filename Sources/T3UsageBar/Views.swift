@@ -107,7 +107,7 @@ struct ProviderRow: View {
                 if let credits = resetCreditsLine(for: provider) {
                     Text(credits).font(.system(size: 12)).foregroundStyle(Palette.green).lineLimit(1)
                 }
-                if let stale = staleLine(for: provider) {
+                if let stale = refreshLine(for: provider) {
                     Text(stale).font(.system(size: 12)).foregroundStyle(Palette.yellow.opacity(0.8)).lineLimit(1)
                 }
             }
