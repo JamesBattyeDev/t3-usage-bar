@@ -75,10 +75,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let item = items[provider.id] ?? makeItem(for: provider)
             items[provider.id] = item
             let passed = provider.resetPassed(at: now)
-            if let last = rendered[provider.id], last.provider == provider, last.resetPassed == passed { continue }
-            let renderer = ImageRenderer(content: Pill(provider: provider))
-            renderer.scale = NSScreen.main?.backingScaleFactor ?? 2
-            item.button?.image = renderer.nsImage
+            if let last = rendered[provider.id], last.provider.left == provider.left, last.provider.name == provider.name, last.resetPassed == passed { continue }
+            item.button?.image = pillImage(provider)
             item.button?.setAccessibilityLabel("\(provider.name) \(provider.left)% of weekly limit left")
             rendered[provider.id] = (provider, passed)
         }
@@ -245,6 +243,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 }
 
+@MainActor func pillImage(_ provider: ProviderUsage) -> NSImage? {
+    let scale = NSScreen.main?.backingScaleFactor ?? 2
+    var image: NSImage?
+    ImageRenderer(content: Pill(provider: provider)).render { size, draw in
+        guard let context = CGContext(data: nil, width: Int((size.width * scale).rounded(.up)), height: Int((size.height * scale).rounded(.up)), bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return }
+        context.scaleBy(x: scale, y: scale)
+        draw(context)
+        image = context.makeImage().map { NSImage(cgImage: $0, size: size) }
+    }
+    return image
+}
+
 func printCheck(_ providers: [ProviderUsage]) {
     for provider in providers {
         print([provider.name, "\(provider.left)% left", subtitle(for: provider), othersLine(for: provider) ?? "", resetCreditsLine(for: provider) ?? "", refreshLine(for: provider) ?? ""].joined(separator: "\t"))
@@ -276,6 +286,24 @@ if CommandLine.arguments.contains("--live") {
     setvbuf(stdout, nil, _IOLBF, 0)
     func printAges(_ providers: [ProviderUsage]) {
         print(providers.map { "\($0.name) checked \($0.checkedAt.map { "\(Int(-$0.timeIntervalSinceNow))s ago" } ?? "never")" }.joined(separator: " · "))
+    }
+    let args = CommandLine.arguments
+    if let flag = args.firstIndex(of: "--stay"), let seconds = args.indices.contains(flag + 1) ? Double(args[flag + 1]) : nil {
+        let start = Date()
+        let live = MainActor.assumeIsolated {
+            let live = LiveConnection()
+            live.onChange = {
+                let providers = live.providers ?? []
+                let drawn = providers.compactMap(pillImage).count
+                print(String(format: "%6.1fs", Date().timeIntervalSince(start)), providers.map { "\($0.name) \($0.left)%" }.joined(separator: " · "), "· drew \(drawn) pills")
+            }
+            live.onRefreshed = { ok in print(String(format: "%6.1fs", Date().timeIntervalSince(start)), ok ? "refreshed" : "refresh failed") }
+            live.start()
+            return live
+        }
+        RunLoop.main.run(until: start + seconds)
+        print("Done: \(MainActor.assumeIsolated { live.status })")
+        exit(0)
     }
     let live = MainActor.assumeIsolated {
         let live = LiveConnection()

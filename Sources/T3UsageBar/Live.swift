@@ -171,7 +171,7 @@ final class LiveConnection {
 
     private func handle(_ data: Data) {
         let decoder = JSONDecoder()
-        let frames = (try? decoder.decode([Frame].self, from: data)) ?? (try? decoder.decode(Frame.self, from: data)).map { [$0] } ?? []
+        let frames = data.first == UInt8(ascii: "[") ? (try? decoder.decode([Frame].self, from: data)) ?? [] : (try? decoder.decode(Frame.self, from: data)).map { [$0] } ?? []
         for frame in frames where frame.tag == "Exit" && frame.requestId != nil && frame.requestId == pendingRefresh {
             pendingRefresh = nil
             let exit = frame.exit?.value
