@@ -17,6 +17,7 @@ Native macOS menu bar app that shows T3 Code's weekly usage per provider. Swift,
 - `./build.sh install` also installs to `~/Applications` and relaunches it.
 - `.build/release/T3UsageBar --check [dir]` prints what the app parses, from `~/.t3/caches` or a fixture folder.
 - `.build/release/T3UsageBar --live` prints the live snapshot, forces one refresh and prints again, with each provider's last-checked age.
+- `.build/release/T3UsageBar --live --stay 400` runs the live connection headless for 400 s and draws the pills on every change, for measuring memory and CPU from outside. See `.claude/skills/verify/features/live-refresh.md`.
 - `.build/release/T3UsageBar --connect` issues a new read-only key via `~/.t3/bin/t3 auth session issue`. Only when the key is missing or revoked; each run adds a session in T3.
 
 ## Ship

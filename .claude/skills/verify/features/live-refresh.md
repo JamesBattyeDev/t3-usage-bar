@@ -35,7 +35,41 @@ python3 -I -c 'import json,os,sys; p=sys.argv[1]; d=json.load(open(p)); d["usage
 sleep 1; $S/ax.sh pills | grep Grok                    # Grok 27% … left (usedPercent 73)
 ```
 
-Idle cost: `ps -o rss=,time= -p $(cat .verify/pid)`, then again 90 s later. Measured on 2026-11-25: +0.02 s CPU per 90 s, about 39 MB RSS.
+Idle cost of the fallback: `ps -o rss=,time= -p $(cat .verify/pid)`, then again 90 s later. Measured on 2026-11-25: +0.02 s CPU per 90 s, about 39 MB RSS.
+
+## Measuring live-mode cost
+
+Never attach tools to the installed app or launch a second GUI copy. Measure the live path headlessly:
+
+```bash
+swift build -c release && .build/release/T3UsageBar --live --stay 400
+```
+
+`--stay N` runs the same `LiveConnection` as the app for N seconds with no UI. On every change it draws every pill with `pillImage`, the app's own renderer, and prints the time, the percents and "drew N pills". The app only redraws a pill when its percent, name or reset state changes, so this is the worst case. Run it from a copy of the binary inside a built `.app` so the SVG logos load like in the app.
+
+Sample it from outside, every second, for at least 5 minutes (T3 pushes about three 0.5 MB `providerStatuses` frames a minute):
+
+```bash
+footprint <pid> | grep Footprint:          # current physical footprint
+vmmap --summary <pid> | grep -i footprint  # current and peak, take it just before exit
+ps -o time= -p <pid>                       # CPU; compare 60 s in with the end, so connect cost is left out
+```
+
+Read-only checks on the installed app are fine: `footprint`, `vmmap --summary` and `ps` on its PID.
+
+Measured on 2026-11-26, 400 s runs against the real T3, all at the same time:
+
+| Run | Footprint steady (median) | Footprint peak | CPU per minute |
+|---|---|---|---|
+| Installed app, before (GUI, 17 h up) | 41 to 50 MB | 174 MB sampled, 230 MB lifetime | 0.15 s |
+| `--stay`, before (Metal `ImageRenderer`) | 23 MB | 159 MB | 0.056 s |
+| `--stay`, after (CPU `pillImage`) | 15 MB | 22 MB | 0.036 s |
+| `--stay`, after, no pill drawing | 11 MB | 16 MB | 0.020 s |
+| Bare socket that only receives T3's frames | 9 MB | 9 MB | 0.011 s |
+
+The spikes came from `ImageRenderer.nsImage`. It renders through Metal: the first render in a process adds about 120 MB of "owned unmapped (graphics)" memory and about 80 ms of CPU. The app tore that down after each render and paid it again on the next one. It redrew every pill on each push, because `checkedAt` changes even when nothing visible does. `pillImage` draws the same SwiftUI `Pill` into a CPU bitmap (`ImageRenderer.render` into a `CGContext`), which costs about 2 ms and no GPU memory. JSON decoding was never the problem: one 0.5 MB frame decodes in about 0.6 ms and under 2 MB.
+
+The bare-socket row is the floor while subscribed: receiving T3's pushes alone costs about 0.011 s a minute. The GUI app has not been measured after the fix, since that needs `./build.sh install`. Estimate: the cache-only app measured 39 MB RSS and 0.013 s CPU a minute on 2026-11-25, so expect the app at about 40 to 46 MB steady and about 0.03 s a minute, with no spikes. To check after an install, run `footprint` and `ps -o time=` on its PID every few seconds for 5 minutes.
 
 ## Gotchas
 
