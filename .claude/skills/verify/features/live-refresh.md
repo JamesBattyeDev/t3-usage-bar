@@ -69,7 +69,25 @@ Measured on 2026-11-26, 400 s runs against the real T3, all at the same time:
 
 The spikes came from `ImageRenderer.nsImage`. It renders through Metal: the first render in a process adds about 120 MB of "owned unmapped (graphics)" memory and about 80 ms of CPU. The app tore that down after each render and paid it again on the next one. It redrew every pill on each push, because `checkedAt` changes even when nothing visible does. `pillImage` draws the same SwiftUI `Pill` into a CPU bitmap (`ImageRenderer.render` into a `CGContext`), which costs about 2 ms and no GPU memory. JSON decoding was never the problem: one 0.5 MB frame decodes in about 0.6 ms and under 2 MB.
 
-The bare-socket row is the floor while subscribed: receiving T3's pushes alone costs about 0.011 s a minute. The GUI app has not been measured after the fix, since that needs `./build.sh install`. Estimate: the cache-only app measured 39 MB RSS and 0.013 s CPU a minute on 2026-11-25, so expect the app at about 40 to 46 MB steady and about 0.03 s a minute, with no spikes. To check after an install, run `footprint` and `ps -o time=` on its PID every few seconds for 5 minutes.
+The installed app after that fix (main at b0a5835, GUI, 360 s): footprint 17 to 24 MB, peak 26 MB, 0.043 s CPU a minute.
+
+### Socket: URLSession to Network.framework
+
+`URLSessionWebSocketTask` turned every 0.5 MB text frame into a `String` (UTF-8 to UTF-16, `__CFFromUTF8`), and the app turned it back with `Data(text.utf8)` (`__CFToUTF8`). Those two were the top on-CPU frames in `sample` on the installed app. The socket is now an `NWConnection` with `NWProtocolWebSocket`, which hands each message over as `Data`. Frames are decoded on the socket's own queue, and the main thread is only woken when the provider list changes, a refresh reply arrives, or a 5-minute refresh is due.
+
+Measured on 2026-11-26, 400 s, all runs at the same time within each pair of rows:
+
+| Run | Footprint steady (median) | Footprint peak | CPU per minute |
+|---|---|---|---|
+| `--stay`, URLSession (main at b0a5835) | 15 MB | 22.5 MB | 0.029 s |
+| `--stay`, NWConnection | 13 MB | 19.6 MB | 0.016 s |
+| `--stay`, NWConnection, no pill drawing | 8 MB | 13.5 MB | 0.011 s |
+| Bare URLSession socket that only receives | 5.6 MB | 9 MB | 0.0125 s |
+| Bare NWConnection socket that only receives | 4.9 MB | 7.8 MB | 0.0054 s |
+
+`ps` counts CPU in 10 ms steps, so each figure is plus or minus 0.002 s a minute. `--stay` draws every pill on every change (14 times in these runs). The app only redraws when a percent changes, so the no-drawing row is the app's live cost.
+
+What is left in the live path, from `sample` on a headless no-drawing run: about half is Network.framework reading and unframing the websocket, including its mandatory UTF-8 check (`nw_framer_*`, `nw_ws_parse_input`, `nw_utf8_validator_parse`). That is the bare NWConnection row, and it can't be cut while subscribed. The other half is the JSON scan of each 0.5 MB frame in `Socket.handle` (about 0.6 ms each, about 0.002 s a minute) plus dispatch. The AppKit shell on its own cost about 0.013 s a minute in the cache-only app (2026-11-25), so the whole app cannot get under 0.01 s a minute from the socket alone.
 
 ## Gotchas
 
