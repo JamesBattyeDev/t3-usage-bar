@@ -139,7 +139,8 @@ struct ProviderRow: View {
 struct PressStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .scaleEffect(configuration.isPressed ? 0.97 : 1)
+            .scaleEffect(configuration.isPressed && !Motion.reduced ? 0.97 : 1)
+            .opacity(configuration.isPressed && Motion.reduced ? 0.7 : 1)
             .animation(Motion.press, value: configuration.isPressed)
     }
 }

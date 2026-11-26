@@ -18,6 +18,12 @@ final class ShadowTracker: NSObject {
         link?.add(to: .main, forMode: .common)
     }
 
+    func stop(_ panel: NSPanel) {
+        guard self.panel === panel else { return }
+        link?.invalidate()
+        link = nil
+    }
+
     @objc private func tick(_ link: CADisplayLink) {
         panel?.invalidateShadow()
         if panel == nil || CACurrentMediaTime() > end {
@@ -38,6 +44,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var providers: [ProviderUsage] = []
     private var panel: NSPanel?
     private var host: NSHostingView<UsagePanel>?
+    private var fading: (panel: NSPanel, host: NSHostingView<UsagePanel>?)?
     private var anchorID: String?
     private var anchor: NSStatusBarButton? { anchorID.flatMap { items[$0]?.button } }
     private var placed: (frame: NSRect, tail: CGFloat?)?
@@ -140,7 +147,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             guard anchor != nil else { return }
             placed = nil
             if panel == nil {
-                panel = makePanel()
+                if let fading {
+                    self.fading = nil
+                    panel = fading.panel
+                    host = fading.host
+                } else {
+                    panel = makePanel()
+                }
                 layoutPanel(animated: false, rebuild: true)
                 if let panel { present(panel, tail: placed?.tail) }
                 startFollowing()
@@ -225,11 +238,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func present(_ panel: NSPanel, tail: CGFloat?) {
         guard let layer = panel.contentView?.layer else { return }
+        let resuming = layer.animation(forKey: "dismiss") != nil
         let fade = CABasicAnimation(keyPath: "opacity")
-        fade.fromValue = 0
+        fade.fromValue = resuming ? layer.presentation()?.opacity ?? 0 : 0
         fade.toValue = 1
+        layer.removeAnimation(forKey: "dismiss")
         var animations = [fade]
-        if !Motion.reduced {
+        if !Motion.reduced && !resuming {
             let size = layer.bounds.size
             let scale: CGFloat = 0.96
             let shift = CATransform3DMakeTranslation((1 - scale) * ((tail ?? size.width) - size.width / 2), (1 - scale) * size.height / 2, 0)
@@ -260,11 +275,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         layer.removeAnimation(forKey: "present")
         layer.add(fade, forKey: "dismiss")
         shadowTracker.follow(panel, view: panel.contentView, for: fade.duration)
-        DispatchQueue.main.asyncAfter(deadline: .now() + fade.duration) { panel.orderOut(nil) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + fade.duration) { [weak self] in
+            guard let self, self.fading?.panel === panel else { return }
+            self.fading = nil
+            panel.orderOut(nil)
+            self.shadowTracker.stop(panel)
+        }
     }
 
     private func closePanel() {
-        if let panel { dismiss(panel) }
+        if let panel {
+            fading = (panel, host)
+            dismiss(panel)
+        }
         panel = nil
         host = nil
         anchorID = nil
@@ -327,13 +350,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 }
 
 @MainActor func pillImage(_ provider: ProviderUsage) -> NSImage? {
-    let scale = NSScreen.main?.backingScaleFactor ?? 2
     var image: NSImage?
     ImageRenderer(content: Pill(provider: provider)).render { size, draw in
-        guard let context = CGContext(data: nil, width: Int((size.width * scale).rounded(.up)), height: Int((size.height * scale).rounded(.up)), bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return }
-        context.scaleBy(x: scale, y: scale)
-        draw(context)
-        image = context.makeImage().map { NSImage(cgImage: $0, size: size) }
+        let result = NSImage(size: size)
+        for scale in [1.0, 2.0] {
+            guard let context = CGContext(data: nil, width: Int((size.width * scale).rounded(.up)), height: Int((size.height * scale).rounded(.up)), bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { continue }
+            context.scaleBy(x: scale, y: scale)
+            draw(context)
+            guard let cgImage = context.makeImage() else { continue }
+            let rep = NSBitmapImageRep(cgImage: cgImage)
+            rep.size = size
+            result.addRepresentation(rep)
+        }
+        image = result.representations.isEmpty ? nil : result
     }
     return image
 }

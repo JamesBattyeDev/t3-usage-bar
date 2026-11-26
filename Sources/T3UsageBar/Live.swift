@@ -168,7 +168,6 @@ private final class Socket: @unchecked Sendable {
     private let onReply: @MainActor (String, [ProviderUsage]?) -> Void
     private let onRefreshDue: @MainActor () -> Void
     private var lastMessage = Date()
-    private var seen: [ProviderUsage]?
     private var ticks = 0
     private var closed = false
 
@@ -253,8 +252,7 @@ private final class Socket: @unchecked Sendable {
             guard frame.tag == "Chunk" else { continue }
             for case let event? in (frame.values ?? []).map(\.value) where event.version == 1 {
                 let list = event.type == "snapshot" ? event.config?.providers : event.type == "providerStatuses" ? event.payload?.providers : nil
-                guard let next = list.map(liveProviders), next != seen else { continue }
-                seen = next
+                guard let next = list.map(liveProviders) else { continue }
                 main { [onPush] in onPush(next) }
             }
             send(["_tag": "Ack", "requestId": 0])

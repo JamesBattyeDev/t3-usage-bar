@@ -7,7 +7,7 @@ Native macOS menu bar app that shows T3 Code's weekly usage per provider. Swift,
 - Live first: connects to T3 Code's local server (port from `~/.t3/userdata/server-runtime.json`) with a read-only key in `~/Library/Application Support/T3 Usage Bar/token`, subscribes to its config stream, and calls `server.refreshProviders` on connect, on panel open (max once a minute) and every 5 minutes. See `Sources/T3UsageBar/Live.swift`.
 - Fallback, and all verify copies: reads `~/.t3/caches/*.json`, which T3 Code writes. Each provider file has `usageLimits.windows[]` (`id`, `label`, `kind`, `usedPercent`, `resetsAt`). Codex also has `usageLimits.resetCredits`.
 - One menu bar pill per provider with a weekly limit: a ring around the logo, plus the percent left of its tightest weekly window.
-- Clicking any pill opens one black panel listing every provider. Right-click opens Launch at Login and Quit.
+- Clicking any pill opens one black panel listing every provider. Right-click opens the live status line (or Connect to T3 Code), Launch at Login and Quit.
 - Numbers are percent LEFT, the same as T3 Code's Limits screen. Rings show the fraction left, in each provider's brand colour (taken from T3 Code Bar).
 - The design lives in Paper, in the file "T3 Usage Bar". Option B is the one that shipped.
 
