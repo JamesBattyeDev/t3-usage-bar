@@ -3,6 +3,31 @@ import ServiceManagement
 import SwiftUI
 
 @MainActor
+final class ShadowTracker: NSObject {
+    private var link: CADisplayLink?
+    private weak var panel: NSPanel?
+    private var end: CFTimeInterval = 0
+
+    func follow(_ panel: NSPanel, view: NSView?, for duration: TimeInterval) {
+        self.panel = panel
+        end = CACurrentMediaTime() + duration + 0.05
+        link?.invalidate()
+        link = nil
+        guard let view else { return }
+        link = view.displayLink(target: self, selector: #selector(tick(_:)))
+        link?.add(to: .main, forMode: .common)
+    }
+
+    @objc private func tick(_ link: CADisplayLink) {
+        panel?.invalidateShadow()
+        if panel == nil || CACurrentMediaTime() > end {
+            link.invalidate()
+            self.link = nil
+        }
+    }
+}
+
+@MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private let loader = UsageLoader()
     private let usesFixtures = ProcessInfo.processInfo.environment["T3_USAGE_CACHE_DIR"] != nil
@@ -12,6 +37,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var rendered: [String: (provider: ProviderUsage, resetPassed: Bool)] = [:]
     private var providers: [ProviderUsage] = []
     private var panel: NSPanel?
+    private var host: NSHostingView<UsagePanel>?
     private var anchorID: String?
     private var anchor: NSStatusBarButton? { anchorID.flatMap { items[$0]?.button } }
     private var placed: (frame: NSRect, tail: CGFloat?)?
@@ -20,6 +46,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var fallbackTimer: Timer?
     private var watcher: DispatchSourceFileSystemObject?
     private var pendingRefresh: DispatchWorkItem?
+    private let shadowTracker = ShadowTracker()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         live?.onChange = { [weak self] in self?.refresh() }
@@ -112,10 +139,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             anchorID = id.flatMap { items[$0] == nil ? nil : $0 } ?? providers.first?.id
             guard anchor != nil else { return }
             placed = nil
-            if panel == nil { panel = makePanel() }
-            layoutPanel(animated: false, rebuild: true)
-            panel?.orderFrontRegardless()
-            startFollowing()
+            if panel == nil {
+                panel = makePanel()
+                layoutPanel(animated: false, rebuild: true)
+                if let panel { present(panel, tail: placed?.tail) }
+                startFollowing()
+            } else {
+                layoutPanel(animated: true, rebuild: true)
+            }
         }
     }
 
@@ -140,17 +171,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let tail: CGFloat? = barShowing ? min(max(centerX - x, 24), width - 24) : nil
 
         if rebuild || tail != placed?.tail {
-            panel.contentView = NSHostingView(rootView: UsagePanel(providers: providers, tailX: tail) { [weak self] in self?.closePanel() })
+            host?.rootView = UsagePanel(providers: providers, tailX: tail) { [weak self] in self?.closePanel() }
         }
-        let height = panel.contentView?.fittingSize.height ?? 0
+        let height = host?.fittingSize.height ?? 0
         let top = barShowing ? rect!.minY - 3 : full.maxY - 4
         let frame = NSRect(x: x, y: top - height, width: width, height: height)
         guard frame != placed?.frame || tail != placed?.tail else { return }
         placed = (frame, tail)
-        if animated {
+        if animated && !Motion.reduced {
             NSAnimationContext.runAnimationGroup { context in
                 context.duration = 0.22
-                context.timingFunction = CAMediaTimingFunction(name: .easeOut)
+                context.timingFunction = CAMediaTimingFunction(controlPoints: 0.645, 0.045, 0.355, 1)
                 panel.animator().setFrame(frame, display: true)
             }
         } else {
@@ -180,12 +211,62 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         panel.level = .popUpMenu
         panel.collectionBehavior = [.canJoinAllSpaces, .transient, .fullScreenAuxiliary]
         panel.setAccessibilityLabel("Weekly Usage")
+        let bounds = NSRect(x: 0, y: 0, width: UsagePanel.width, height: 100)
+        let host = NSHostingView(rootView: UsagePanel(providers: providers, tailX: nil) {})
+        host.frame = bounds
+        host.autoresizingMask = [.width, .height]
+        let container = NSView(frame: bounds)
+        container.wantsLayer = true
+        container.addSubview(host)
+        panel.contentView = container
+        self.host = host
         return panel
     }
 
+    private func present(_ panel: NSPanel, tail: CGFloat?) {
+        guard let layer = panel.contentView?.layer else { return }
+        let fade = CABasicAnimation(keyPath: "opacity")
+        fade.fromValue = 0
+        fade.toValue = 1
+        var animations = [fade]
+        if !Motion.reduced {
+            let size = layer.bounds.size
+            let scale: CGFloat = 0.96
+            let shift = CATransform3DMakeTranslation((1 - scale) * ((tail ?? size.width) - size.width / 2), (1 - scale) * size.height / 2, 0)
+            let grow = CABasicAnimation(keyPath: "transform")
+            grow.fromValue = NSValue(caTransform3D: CATransform3DScale(shift, scale, scale, 1))
+            grow.toValue = NSValue(caTransform3D: CATransform3DIdentity)
+            animations.append(grow)
+        }
+        let group = CAAnimationGroup()
+        group.animations = animations
+        group.duration = 0.2
+        group.timingFunction = CAMediaTimingFunction(controlPoints: 0.19, 1, 0.22, 1)
+        group.fillMode = .backwards
+        layer.add(group, forKey: "present")
+        panel.orderFrontRegardless()
+        shadowTracker.follow(panel, view: panel.contentView, for: group.duration)
+    }
+
+    private func dismiss(_ panel: NSPanel) {
+        guard let layer = panel.contentView?.layer else { return panel.orderOut(nil) }
+        let fade = CABasicAnimation(keyPath: "opacity")
+        fade.fromValue = layer.presentation()?.opacity ?? 1
+        fade.toValue = 0
+        fade.duration = 0.15
+        fade.timingFunction = CAMediaTimingFunction(controlPoints: 0.25, 0.46, 0.45, 0.94)
+        fade.fillMode = .forwards
+        fade.isRemovedOnCompletion = false
+        layer.removeAnimation(forKey: "present")
+        layer.add(fade, forKey: "dismiss")
+        shadowTracker.follow(panel, view: panel.contentView, for: fade.duration)
+        DispatchQueue.main.asyncAfter(deadline: .now() + fade.duration) { panel.orderOut(nil) }
+    }
+
     private func closePanel() {
-        panel?.orderOut(nil)
+        if let panel { dismiss(panel) }
         panel = nil
+        host = nil
         anchorID = nil
         placed = nil
         followTimer?.invalidate()

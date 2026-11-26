@@ -7,6 +7,7 @@ enum Palette {
     static let red = Color(red: 0xFF / 255, green: 0x3D / 255, blue: 0x17 / 255)
     static let pillTrack = Color(white: 0.2)
     static let panelTrack = Color(red: 0x2C / 255, green: 0x2C / 255, blue: 0x2E / 255)
+    static let panelHover = Color(red: 0x3F / 255, green: 0x3F / 255, blue: 0x42 / 255)
     static let muted = Color(red: 0x8E / 255, green: 0x8E / 255, blue: 0x93 / 255)
 }
 
@@ -37,6 +38,14 @@ func brandColor(_ id: String) -> Color {
     let image = Bundle.main.url(forResource: name, withExtension: "svg").flatMap(NSImage.init(contentsOf:))
     iconCache[name] = image
     return image
+}
+
+@MainActor enum Motion {
+    static var reduced: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
+    static var data: Animation? { reduced ? nil : .timingCurve(0.645, 0.045, 0.355, 1, duration: 0.3) }
+    static var move: Animation? { reduced ? nil : .timingCurve(0.645, 0.045, 0.355, 1, duration: 0.22) }
+    static let hover = Animation.timingCurve(0.25, 0.1, 0.25, 1, duration: 0.15)
+    static let press = Animation.timingCurve(0.25, 0.46, 0.45, 0.94, duration: 0.15)
 }
 
 struct Ring: View {
@@ -98,6 +107,7 @@ struct ProviderRow: View {
     var body: some View {
         HStack(spacing: 12) {
             Ring(provider: provider, size: 34, line: 3, iconSize: 15, track: Palette.panelTrack)
+                .animation(Motion.data, value: provider.left)
             VStack(alignment: .leading, spacing: 2) {
                 Text(provider.name).font(.system(size: 14, weight: .medium)).foregroundStyle(.white).lineLimit(1)
                 Text(subtitle(for: provider)).font(.system(size: 12)).foregroundStyle(Palette.muted).lineLimit(1)
@@ -116,11 +126,41 @@ struct ProviderRow: View {
                 Text("\(provider.left)%")
                     .font(.system(size: 20, weight: .medium).monospacedDigit())
                     .foregroundStyle(provider.resetPassed() ? Palette.muted : .white)
+                    .contentTransition(.numericText(value: Double(provider.left)))
+                    .animation(Motion.data, value: provider.left)
                 Text("left").font(.system(size: 12)).foregroundStyle(Palette.muted)
             }
         }
         .padding(.vertical, 8)
         .padding(.horizontal, 6)
+    }
+}
+
+struct PressStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.97 : 1)
+            .animation(Motion.press, value: configuration.isPressed)
+    }
+}
+
+struct CloseButton: View {
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: "xmark")
+                .font(.system(size: 10, weight: .bold))
+                .foregroundStyle(hovering ? .white : Palette.muted)
+                .frame(width: 22, height: 22)
+                .background(Circle().fill(hovering ? Palette.panelHover : Palette.panelTrack))
+                .contentShape(Circle())
+        }
+        .buttonStyle(PressStyle())
+        .onHover { hovering = $0 }
+        .animation(Motion.hover, value: hovering)
+        .accessibilityLabel("Close")
     }
 }
 
@@ -135,21 +175,13 @@ struct UsagePanel: View {
         VStack(alignment: .leading, spacing: 0) {
             if let tailX {
                 Tail().fill(.black).frame(width: 22, height: 10).padding(.leading, tailX - 11).offset(y: 1)
+                    .animation(Motion.move, value: tailX)
             }
             VStack(alignment: .leading, spacing: 4) {
                 HStack(alignment: .center, spacing: 10) {
                     Text("Weekly Limits").font(.system(size: 17)).foregroundStyle(.white)
                     Spacer()
-                    Button(action: onClose) {
-                        Image(systemName: "xmark")
-                            .font(.system(size: 10, weight: .bold))
-                            .foregroundStyle(Palette.muted)
-                            .frame(width: 22, height: 22)
-                            .background(Circle().fill(Palette.panelTrack))
-                            .contentShape(Circle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Close")
+                    CloseButton(action: onClose)
                 }
                 .padding(.horizontal, 6)
                 .padding(.bottom, 8)
