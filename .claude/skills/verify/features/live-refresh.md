@@ -89,6 +89,16 @@ Measured on 2026-11-26, 400 s, all runs at the same time within each pair of row
 
 What is left in the live path, from `sample` on a headless no-drawing run: about half is Network.framework reading and unframing the websocket, including its mandatory UTF-8 check (`nw_framer_*`, `nw_ws_parse_input`, `nw_utf8_validator_parse`). That is the bare NWConnection row, and it can't be cut while subscribed. The other half is the JSON scan of each 0.5 MB frame in `Socket.handle` (about 0.6 ms each, about 0.002 s a minute) plus dispatch. The AppKit shell on its own cost about 0.013 s a minute in the cache-only app (2026-11-25), so the whole app cannot get under 0.01 s a minute from the socket alone.
 
+Then (2026-11-26): the subscription and refresh ask for `providerCatalogsOnDemand` and `workspaceSnapshotsOnDemand`, which shrinks each push from 515 KB to about 159 KB with the same usage data. The cache watcher is off while live data flows. `checkedAt` no longer counts as a change, so a push that only bumps check times doesn't wake the main thread.
+
+| Run (installed GUI app unless noted, 6 min) | Footprint | Peak | CPU per minute |
+|---|---|---|---|
+| Installed app, final | 16 to 17 MB | 19.8 MB | 0.025 to 0.035 s |
+| Bare `NSStatusItem` app with one title, same machine | n/a | n/a | 0.005 s |
+| Verify copy on static fixtures (no live data) | n/a | n/a | 0.02 s |
+
+T3 pushes vary with how busy it is (about 3 to 6 a minute while agents run), so compare runs side by side, not across sessions.
+
 ## Gotchas
 
 - An in-place write (`open(p,'w')`) won't show for up to 90 s. That's expected, not a failure.

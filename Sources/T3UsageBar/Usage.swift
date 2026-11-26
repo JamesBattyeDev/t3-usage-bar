@@ -56,6 +56,11 @@ struct ProviderUsage: Identifiable, Equatable {
 
     var left: Int { weekly.left }
 
+    static func == (a: ProviderUsage, b: ProviderUsage) -> Bool {
+        a.id == b.id && a.name == b.name && a.icon == b.icon && a.weekly == b.weekly && a.others == b.others
+            && a.resetCredits == b.resetCredits && a.resetCreditsExpire == b.resetCreditsExpire
+    }
+
     func resetPassed(at now: Date = Date()) -> Bool {
         weekly.resetDate.map { $0 <= now } ?? false
     }

@@ -90,7 +90,7 @@ final class LiveConnection {
         lastRefresh = Date()
         nextID += 1
         pendingRefresh = String(nextID)
-        socket.send(["_tag": "Request", "id": nextID, "tag": "server.refreshProviders", "payload": [String: Any](), "headers": [Any]()])
+        socket.send(["_tag": "Request", "id": nextID, "tag": "server.refreshProviders", "payload": ["workspaceSnapshotsOnDemand": true], "headers": [Any]()])
     }
 
     private func session() async -> Bool {
@@ -155,9 +155,9 @@ final class LiveConnection {
     }
 
     private func publish(_ next: [ProviderUsage]?) {
-        guard next != providers else { return }
+        let changed = next != providers
         providers = next
-        onChange()
+        if changed { onChange() }
     }
 }
 
@@ -189,7 +189,7 @@ private final class Socket: @unchecked Sendable {
             connection.stateUpdateHandler = { [self] state in
                 switch state {
                 case .ready:
-                    send(["_tag": "Request", "id": 0, "tag": "subscribeServerConfig", "payload": ["usageLimitSources": true, "workspaceSnapshotsOnDemand": true], "headers": [Any]()])
+                    send(["_tag": "Request", "id": 0, "tag": "subscribeServerConfig", "payload": ["usageLimitSources": true, "workspaceSnapshotsOnDemand": true, "providerCatalogsOnDemand": true], "headers": [Any]()])
                     receive()
                 case .waiting, .failed:
                     connection.cancel()

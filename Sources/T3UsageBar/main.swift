@@ -52,13 +52,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         live?.onChange = { [weak self] in self?.refresh() }
         live?.start()
         refresh()
-        watchCacheDirectory()
         fallbackTimer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated {
-                guard let self else { return }
-                if self.watcher == nil { self.watchCacheDirectory() }
-                self.refresh()
-            }
+            MainActor.assumeIsolated { self?.refresh() }
         }
         fallbackTimer?.tolerance = 30
     }
@@ -90,7 +85,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func refresh() {
-        providers = live?.providers ?? loader.load()
+        if let liveProviders = live?.providers {
+            watcher?.cancel()
+            watcher = nil
+            providers = liveProviders
+        } else {
+            if watcher == nil { watchCacheDirectory() }
+            providers = loader.load()
+        }
         let ids = Set(providers.map(\.id))
         for (id, item) in items where !ids.contains(id) {
             NSStatusBar.system.removeStatusItem(item)
