@@ -15,6 +15,7 @@ Native macOS menu bar app that shows T3 Code's weekly usage per provider. Swift,
 
 - `./build.sh` builds `build/T3 Usage Bar.app` (ad-hoc signed).
 - `./build.sh install` also installs to `~/Applications` and relaunches it.
+- `./build.sh release` builds a universal (`arm64` + `x86_64`) app and archives `build/T3-Usage-Bar.zip`.
 - `.build/release/T3UsageBar --check [dir]` prints what the app parses, from `~/.t3/caches` or a fixture folder.
 - `.build/release/T3UsageBar --live` prints the live snapshot, forces one refresh and prints again, with each provider's last-checked age.
 - `.build/release/T3UsageBar --live --stay 400` runs the live connection headless for 400 s and draws the pills on every change, for measuring memory and CPU from outside. See `.claude/skills/verify/features/live-refresh.md`.
@@ -22,7 +23,7 @@ Native macOS menu bar app that shows T3 Code's weekly usage per provider. Swift,
 
 ## Ship
 
-- Remote: `JamesBattyeDev/t3-usage-bar` (private), branch `main`.
+- Remote: `JamesBattyeDev/t3-usage-bar` (public), branch `main`.
 - "Ship" means: commit, push `main`, then `./build.sh install`, and confirm with `--check` that the app is running.
 
 ## Files
