@@ -2,6 +2,8 @@
 
 Native macOS menu bar app that shows T3 Code weekly usage limits per provider.
 
+![T3 Usage Bar menu bar pills and weekly usage panel](docs/preview.jpg)
+
 Each provider with a weekly limit gets a menu bar pill with a ring around the provider icon and the percentage left. Click any pill to open the breakdown panel with reset times, secondary windows, and Codex reset credits. Right-click any pill to check live connection status, toggle **Launch at Login**, or quit.
 
 The app connects live to T3 Code's local server with a read-only token and falls back to `~/.t3/caches/*.json` when T3 Code is not running.
