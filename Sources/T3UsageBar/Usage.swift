@@ -146,7 +146,9 @@ func usage(from file: CacheFile, id: String) -> ProviderUsage? {
     let measured = (limits.windows?.value ?? [])
         .compactMap(\.value)
         .filter { ($0.usedPercent.map { $0.isFinite && abs($0) < 100_000 }) == true }
-    guard let weekly = measured.filter({ $0.kind == "weekly" }).max(by: { $0.usedPercent! < $1.usedPercent! }) else { return nil }
+    let weeklies = measured.filter { $0.kind == "weekly" }
+    let primary = weeklies.filter { $0.label.trimmingCharacters(in: .whitespacesAndNewlines).caseInsensitiveCompare("weekly") == .orderedSame }
+    guard let weekly = (primary.isEmpty ? weeklies : primary).max(by: { $0.usedPercent! < $1.usedPercent! }) else { return nil }
     let credits = limits.resetCredits?.value
     return ProviderUsage(
         id: id,
