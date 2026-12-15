@@ -49,7 +49,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var anchor: NSStatusBarButton? { anchorID.flatMap { items[$0]?.button } }
     private var placed: (frame: NSRect, tail: CGFloat?)?
     private var clickMonitor: Any?
-    private var followTimer: Timer?
+    private var followLink: CADisplayLink?
     private var fallbackTimer: Timer?
     private var watcher: DispatchSourceFileSystemObject?
     private var pendingRefresh: DispatchWorkItem?
@@ -165,7 +165,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func anchorRect() -> (rect: NSRect?, screen: NSScreen)? {
         guard let anchor, let window = anchor.window else { return nil }
-        let rect = window.convertToScreen(anchor.convert(anchor.bounds, to: nil))
+        let origin = serverFrame(of: window)?.origin ?? window.frame.origin
+        let rect = anchor.convert(anchor.bounds, to: nil).offsetBy(dx: origin.x, dy: origin.y)
         let inMenuBar = NSScreen.screens.first {
             $0.frame.minX <= rect.midX && rect.midX <= $0.frame.maxX && rect.minY >= $0.frame.maxY - 60
         }
@@ -174,20 +175,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return (NSScreen.screens.first { $0.frame.contains(mouse) } ?? NSScreen.main).map { (nil, $0) }
     }
 
+    private func serverFrame(of window: NSWindow) -> NSRect? {
+        guard let id = UnsafeRawPointer(bitPattern: window.windowNumber),
+              let info = (CGWindowListCreateDescriptionFromArray([id] as CFArray) as? [[String: Any]])?.first,
+              let bounds = (info[kCGWindowBounds as String] as? NSDictionary).flatMap({ CGRect(dictionaryRepresentation: $0) }),
+              let primary = NSScreen.screens.first else { return nil }
+        return NSRect(x: bounds.minX, y: primary.frame.maxY - bounds.maxY, width: bounds.width, height: bounds.height)
+    }
+
     private func layoutPanel(animated: Bool, rebuild: Bool) {
         guard let panel, let (rect, screen) = anchorRect() else { return }
         let width = UsagePanel.width
         let full = screen.frame
-        let barShowing = rect.map { $0.maxY <= full.maxY + 1 && $0.minY >= full.maxY - 60 } ?? false
+        let shown = rect.map { min(max((full.maxY - $0.minY) / $0.height, 0), 1) } ?? 0
         let centerX = rect.map(\.midX) ?? full.maxX - width + 30
         let x = placed.map(\.frame.minX) ?? min(max(centerX - 38, full.minX + 8), full.maxX - width - 8)
-        let tail: CGFloat? = barShowing ? min(max(centerX - x, 24), width - 24) : nil
+        let tail: CGFloat? = shown > 0 ? min(max(centerX - x, 24), width - 24) : nil
 
-        if rebuild || tail != placed?.tail {
+        let height: CGFloat
+        if let placed, !rebuild, tail == placed.tail {
+            height = placed.frame.height
+        } else {
             host?.rootView = UsagePanel(providers: providers, tailX: tail) { [weak self] in self?.closePanel() }
+            height = host?.fittingSize.height ?? 0
         }
-        let height = host?.fittingSize.height ?? 0
-        let top = barShowing ? rect!.minY - 3 : full.maxY - 4
+        let bodyTop = rect.map { min($0.minY - 4 - 9 * shown, full.maxY - 4) } ?? full.maxY - 4
+        let top = bodyTop + (tail == nil ? 0 : 10)
         let frame = NSRect(x: x, y: top - height, width: width, height: height)
         guard frame != placed?.frame || tail != placed?.tail else { return }
         placed = (frame, tail)
@@ -204,16 +217,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func startFollowing() {
-        followTimer?.invalidate()
-        followTimer = Timer.scheduledTimer(withTimeInterval: 0.15, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.layoutPanel(animated: true, rebuild: false) }
-        }
-        followTimer?.tolerance = 0.05
+        followLink?.invalidate()
+        followLink = panel?.contentView?.displayLink(target: self, selector: #selector(follow))
+        followLink?.add(to: .main, forMode: .common)
         if clickMonitor == nil {
             clickMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
                 MainActor.assumeIsolated { self?.closePanel() }
             }
         }
+    }
+
+    @objc private func follow() {
+        layoutPanel(animated: false, rebuild: false)
     }
 
     private func makePanel() -> NSPanel {
@@ -292,8 +307,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         host = nil
         anchorID = nil
         placed = nil
-        followTimer?.invalidate()
-        followTimer = nil
+        followLink?.invalidate()
+        followLink = nil
         if let clickMonitor { NSEvent.removeMonitor(clickMonitor) }
         clickMonitor = nil
     }
