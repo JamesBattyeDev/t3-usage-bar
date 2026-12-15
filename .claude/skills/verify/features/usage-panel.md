@@ -4,8 +4,8 @@ A black rounded panel titled "Weekly Limits" with an X button, and one row per p
 
 ## Sub-features
 
-- Opens under the clicked pill, with a tail pointing at it (panel top y ≈ 25 in `ax.sh windows`).
-- If the pill isn't visible in a menu bar strip (overflowed, or the menu bar has slid away in full screen), there's no tail and the panel sits 4 pt from the top of the screen (y = 4). While open, it keeps its x position, and a display link moves it vertically every frame from the status item's window-server position, so it slides in step with the menu bar as it shows or hides. The tail appears as soon as the bar starts to come down.
+- Opens under the clicked pill, with a tail pointing at it (window top y ≈ 30 in `ax.sh windows`).
+- If the pill isn't visible in a menu bar strip (overflowed, or the menu bar has slid away in full screen), the tail is hidden and the panel body sits 4 pt from the top of the screen (window y = -6, because the window always keeps the tail's 10 pt so its height never changes). While open, it keeps its x position, and a display link moves it vertically every frame. The pill's own window frame only updates after the menu bar finishes sliding (macOS 26 draws status items in Control Centre), so it reads the live position of the Window Server's menu bar windows (layer `kCGMainMenuWindowLevel`), found off the main thread when the panel opens and when the Space changes. The tail shows as soon as the bar starts to come down.
 - Opens with a 0.2 s fade plus a scale from 0.96, anchored at the tail point (top-right when there is no tail), on a strong ease-out. Closing is a 0.15 s fade only, then `orderOut`. Both run on the content view's layer (Core Animation), and a display link calls `invalidateShadow()` while they run so the window shadow follows the shape.
 - Clicking a different pill while open does not replay the open. The panel slides to the new x (0.22 s ease-in-out) and the tail moves with it.
 - The hosting view is created once per panel and updated through `rootView`, so SwiftUI state survives refreshes. A data change animates the ring fill and the percent (`.numericText`, 0.3 s ease-in-out) and never touches the panel's opacity or scale.
@@ -23,7 +23,7 @@ Left-click any pill. Click X to close.
 
 ```bash
 S=.claude/skills/verify/scripts
-$S/ax.sh open Codex          # prints "<id> <x> <y> 360 <h>"; y ≈ 25 with tail, 4 when flush
+$S/ax.sh open Codex          # prints "<id> <x> <y> 360 <h>"; y ≈ 30 with tail, -6 when flush
 $S/shot.sh panel-open        # proof of contents
 $S/ax.sh press Codex && $S/ax.sh closed   # same pill toggles it closed
 ```

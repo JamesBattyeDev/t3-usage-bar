@@ -169,15 +169,15 @@ struct UsagePanel: View {
     static let width: CGFloat = 360
 
     let providers: [ProviderUsage]
-    let tailX: CGFloat?
+    let tailX: CGFloat
+    let showsTail: Bool
     let onClose: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if let tailX {
-                Tail().fill(.black).frame(width: 22, height: 10).padding(.leading, tailX - 11).offset(y: 1)
-                    .animation(Motion.move, value: tailX)
-            }
+            Tail().fill(.black).frame(width: 22, height: 10).padding(.leading, tailX - 11).offset(y: 1)
+                .opacity(showsTail ? 1 : 0)
+                .animation(Motion.move, value: tailX)
             VStack(alignment: .leading, spacing: 4) {
                 HStack(alignment: .center, spacing: 10) {
                     Text("Weekly Limits").font(.system(size: 17)).foregroundStyle(.white)

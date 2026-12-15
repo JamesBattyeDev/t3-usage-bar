@@ -50,6 +50,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var placed: (frame: NSRect, tail: CGFloat?)?
     private var clickMonitor: Any?
     private var followLink: CADisplayLink?
+    private var menuBars: [CGWindowID] = []
     private var fallbackTimer: Timer?
     private var watcher: DispatchSourceFileSystemObject?
     private var pendingRefresh: DispatchWorkItem?
@@ -57,6 +58,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         live?.onChange = { [weak self] in self?.refresh() }
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { if self?.panel != nil { self?.findMenuBars() } }
+        }
         live?.start()
         refresh()
         fallbackTimer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
@@ -165,22 +169,41 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func anchorRect() -> (rect: NSRect?, screen: NSScreen)? {
         guard let anchor, let window = anchor.window else { return nil }
-        let origin = serverFrame(of: window)?.origin ?? window.frame.origin
-        let rect = anchor.convert(anchor.bounds, to: nil).offsetBy(dx: origin.x, dy: origin.y)
+        let local = anchor.convert(anchor.bounds, to: nil)
+        var rect = window.convertToScreen(local)
         let inMenuBar = NSScreen.screens.first {
             $0.frame.minX <= rect.midX && rect.midX <= $0.frame.maxX && rect.minY >= $0.frame.maxY - 60
         }
-        if let inMenuBar { return (rect, inMenuBar) }
+        if let inMenuBar {
+            if let bottom = menuBarBottom(on: inMenuBar) { rect.origin.y = bottom + local.minY }
+            return (rect, inMenuBar)
+        }
         let mouse = NSEvent.mouseLocation
         return (NSScreen.screens.first { $0.frame.contains(mouse) } ?? NSScreen.main).map { (nil, $0) }
     }
 
-    private func serverFrame(of window: NSWindow) -> NSRect? {
-        guard let id = UnsafeRawPointer(bitPattern: window.windowNumber),
-              let info = (CGWindowListCreateDescriptionFromArray([id] as CFArray) as? [[String: Any]])?.first,
-              let bounds = (info[kCGWindowBounds as String] as? NSDictionary).flatMap({ CGRect(dictionaryRepresentation: $0) }),
-              let primary = NSScreen.screens.first else { return nil }
-        return NSRect(x: bounds.minX, y: primary.frame.maxY - bounds.maxY, width: bounds.width, height: bounds.height)
+    private func findMenuBars() {
+        Task {
+            menuBars = await Task.detached {
+                let level = Int(CGWindowLevelForKey(.mainMenuWindow))
+                let all = CGWindowListCopyWindowInfo(.optionAll, kCGNullWindowID) as? [[String: Any]] ?? []
+                return all.filter { $0[kCGWindowLayer as String] as? Int == level && $0[kCGWindowOwnerName as String] as? String == "Window Server" }
+                    .compactMap { $0[kCGWindowNumber as String] as? CGWindowID }
+            }.value
+        }
+    }
+
+    private func menuBarBottom(on screen: NSScreen) -> CGFloat? {
+        guard !menuBars.isEmpty, let primary = NSScreen.screens.first else { return nil }
+        var ids = menuBars.map { UnsafeRawPointer(bitPattern: UInt($0)) }
+        let windows = CGWindowListCreateDescriptionFromArray(CFArrayCreate(nil, &ids, ids.count, nil)) as? [[String: Any]] ?? []
+        let bottoms = windows.compactMap { window -> CGFloat? in
+            guard window[kCGWindowIsOnscreen as String] as? Bool == true,
+                  let bounds = (window[kCGWindowBounds as String] as? NSDictionary).flatMap({ CGRect(dictionaryRepresentation: $0) }),
+                  screen.frame.minX <= bounds.midX, bounds.midX <= screen.frame.maxX else { return nil }
+            return primary.frame.maxY - bounds.maxY
+        }
+        return bottoms.min() ?? screen.frame.maxY
     }
 
     private func layoutPanel(animated: Bool, rebuild: Bool) {
@@ -190,17 +213,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let shown = rect.map { min(max((full.maxY - $0.minY) / $0.height, 0), 1) } ?? 0
         let centerX = rect.map(\.midX) ?? full.maxX - width + 30
         let x = placed.map(\.frame.minX) ?? min(max(centerX - 38, full.minX + 8), full.maxX - width - 8)
-        let tail: CGFloat? = shown > 0 ? min(max(centerX - x, 24), width - 24) : nil
+        let tailX = min(max(centerX - x, 24), width - 24)
+        let tail: CGFloat? = shown > 0 ? tailX : nil
 
-        let height: CGFloat
-        if let placed, !rebuild, tail == placed.tail {
-            height = placed.frame.height
-        } else {
-            host?.rootView = UsagePanel(providers: providers, tailX: tail) { [weak self] in self?.closePanel() }
-            height = host?.fittingSize.height ?? 0
+        if rebuild || tail != placed?.tail {
+            host?.rootView = UsagePanel(providers: providers, tailX: tailX, showsTail: tail != nil) { [weak self] in self?.closePanel() }
         }
+        let height = (rebuild ? nil : placed?.frame.height) ?? host?.fittingSize.height ?? 0
         let bodyTop = rect.map { min($0.minY - 4 - 9 * shown, full.maxY - 4) } ?? full.maxY - 4
-        let top = bodyTop + (tail == nil ? 0 : 10)
+        let top = bodyTop + 10
         let frame = NSRect(x: x, y: top - height, width: width, height: height)
         guard frame != placed?.frame || tail != placed?.tail else { return }
         placed = (frame, tail)
@@ -217,6 +238,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func startFollowing() {
+        findMenuBars()
         followLink?.invalidate()
         followLink = panel?.contentView?.displayLink(target: self, selector: #selector(follow))
         followLink?.add(to: .main, forMode: .common)
@@ -240,7 +262,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         panel.collectionBehavior = [.canJoinAllSpaces, .transient, .fullScreenAuxiliary]
         panel.setAccessibilityLabel("Weekly Usage")
         let bounds = NSRect(x: 0, y: 0, width: UsagePanel.width, height: 100)
-        let host = NSHostingView(rootView: UsagePanel(providers: providers, tailX: nil) {})
+        let host = NSHostingView(rootView: UsagePanel(providers: providers, tailX: 0, showsTail: false) {})
         host.frame = bounds
         host.autoresizingMask = [.width, .height]
         let container = NSView(frame: bounds)

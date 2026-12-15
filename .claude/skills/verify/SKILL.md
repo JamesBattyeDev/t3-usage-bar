@@ -47,7 +47,7 @@ $S/ax.sh closed         # exit 0 only if no panel window is on screen
 $S/ax.sh windows        # "<id> <x> <y> <w> <h>" in top-left screen coords
 ```
 
-Handles: pills are found by the start of their accessibility label (the provider's display name, such as `Claude`, `Codex`, `Grok` or `Antigravity`). The panel is not in the accessibility tree, so prove its contents with `shot.sh` (which fails if no panel is open). Don't assert on panel height, because it depends on how many lines each row has. Check placement from `ax.sh windows` instead: with the tail, the panel's top `y` sits just under the menu bar (about 25); flush at the top without a tail, `y` is 4. Check the rows themselves from the capture.
+Handles: pills are found by the start of their accessibility label (the provider's display name, such as `Claude`, `Codex`, `Grok` or `Antigravity`). The panel is not in the accessibility tree, so prove its contents with `shot.sh` (which fails if no panel is open). Don't assert on panel height, because it depends on how many lines each row has. Check placement from `ax.sh windows` instead: the window always includes 10 pt of tail space, so with the tail its top `y` sits just under the menu bar (about 30), and flush at the top without a tail `y` is -6 (the black body is 4 pt from the top). Check the rows themselves from the capture.
 
 `ax.sh open` only ensures that some panel is open. To test re-anchoring to another pill, use `ax.sh press <Other>`.
 
